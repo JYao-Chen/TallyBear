@@ -242,6 +242,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   const intake = useSavedDraft(book, user?.id || '', 'intake', {
     text: '',
     entries: [] as Entry[],
+    sources: [] as { ids: string[]; text: string; images: string[] }[],
     history: true,
   });
   const photos = useSavedDraft(book, user?.id || '', 'images', [] as { name: string; data: string }[]);
@@ -426,15 +427,20 @@ export default function Workspace({ children }: { children?: ReactNode }) {
       if (activeBook.current !== requestedBook) return;
       setProfileContext(undefined);
       if (intent === 'record') {
-        setDrafts(old =>
-          appendDraftBatch(
-            old,
-            result.entries.map((item: Entry) => ({
-              ...item,
-              activityId: item.activityId || entryActivityId || null,
-            })),
-          ),
-        );
+        if (result.entries.length) {
+          const items = result.entries.map((item: Entry) => ({
+            ...item,
+            activityId: item.activityId || entryActivityId || null,
+          }));
+          intake.setValue(old => ({
+            ...old,
+            entries: appendDraftBatch(old.entries, items),
+            sources: [
+              ...(old.sources || []),
+              { ids: items.map((d: Entry) => d.id), text: input, images: images.map(i => i.data) },
+            ],
+          }));
+        }
         if (result.entries[0]) setReviewFocus({ id: result.entries[0].id, key: Date.now() });
       }
       setNotice(result.message);
@@ -522,12 +528,39 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     const result = await api(`books/${book}/review`, 'POST', { entries: drafts });
     if (activeBook.current === key) setDrafts(result.entries);
   }
+  async function finishSavedDrafts(saved: Entry[]) {
+    if (activeBook.current !== book) return;
+    const ids = new Set(saved.map(d => d.id));
+    const removedImages = new Set<string>();
+    intake.setValue(old => {
+      const entries = old.entries.filter(d => !ids.has(d.id));
+      const remaining = new Set(entries.map(d => d.id));
+      const sources = old.sources || [];
+      const pending = sources.filter(s => s.ids.some(id => remaining.has(id)));
+      const completed = sources.filter(s => !pending.includes(s) && s.ids.some(id => ids.has(id)));
+      for (const source of completed) {
+        for (const image of source.images) {
+          if (!pending.some(s => s.images.includes(image))) removedImages.add(image);
+        }
+      }
+      const legacy = !old.sources && !entries.length;
+      if (legacy) images.forEach(i => removedImages.add(i.data));
+      const clearText = legacy
+        ? old.text === text
+        : completed.some(s => s.text === old.text) && !pending.some(s => s.text === old.text);
+      return {
+        ...old,
+        entries,
+        ...(old.sources ? { sources: pending } : {}),
+        text: clearText ? '' : old.text,
+      };
+    });
+    if (removedImages.size) setImages(old => old.filter(i => !removedImages.has(i.data)));
+    await Promise.all([intake.flush(), photos.flush()]);
+  }
   async function saveDrafts() {
     const result = await api(`books/${book}/transactions`, 'POST', { entries: drafts });
-    setDrafts([]);
-    setImages([]);
-    setText('');
-    await Promise.all([intake.flush(), photos.flush()]);
+    await finishSavedDrafts(drafts);
     await refresh();
     setNotice(tr('已入账{0}笔，补充{1}笔，跳过{2}笔。', [result.added, result.merged || 0, result.skipped]));
   }
@@ -1655,8 +1688,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                   run(async () => {
                                     await recordOne(item);
                                     if (activeBook.current === book) {
-                                      setDrafts(old => old.filter(d => d.id !== item.id));
-                                      await intake.flush();
+                                      await finishSavedDrafts([item]);
                                       await refresh();
                                     }
                                   })
@@ -1671,10 +1703,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                     )
                                       return saveDrafts();
                                     await recordOne(drafts[0]);
-                                    setDrafts([]);
-                                    setImages([]);
-                                    setText('');
-                                    await Promise.all([intake.flush(), photos.flush()]);
+                                    await finishSavedDrafts(drafts);
                                     await refresh();
                                   })
                                 }

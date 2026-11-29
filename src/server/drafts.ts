@@ -6,6 +6,15 @@ const schemas = {
   intake: z.object({
     text: z.string().max(12000),
     entries: z.array(z.object({ id: z.string().uuid() }).passthrough()).max(1000),
+    sources: z
+      .array(
+        z.object({
+          ids: z.array(z.string().uuid()),
+          text: z.string().max(12000),
+          images: z.array(z.string()),
+        }),
+      )
+      .optional(),
     history: z.boolean().default(false),
   }),
   images: z.array(
