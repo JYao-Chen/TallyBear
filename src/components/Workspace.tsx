@@ -259,18 +259,33 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   const [entryMode, setEntryMode] = useState('ai');
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [reviewFocus, setReviewFocus] = useState<{ id: string; key: number }>(),
-    [incomingDrafts, setIncomingDrafts] = useState<{ book: string; items: Entry[] } | null>(null);
-  function openDrafts(items: Entry[], targetBook = book) {
+    [incomingDrafts, setIncomingDrafts] = useState<{
+      book: string;
+      items: Entry[];
+      source?: { text: string; images: string[] };
+    } | null>(null);
+  function openDrafts(items: Entry[], targetBook = book, source?: { text: string; images: string[] }) {
     if (!books.some(b => b.id === targetBook && b.role !== 'viewer'))
       throw new Error('没有任务所属账本的记账权限');
-    setIncomingDrafts({ book: targetBook, items });
+    setIncomingDrafts({ book: targetBook, items, source });
     setBook(targetBook);
     setEntryMode('ai');
     switchPage('entry');
   }
   useEffect(() => {
     if (!incomingDrafts || incomingDrafts.book !== book || !intake.ready) return;
-    setDrafts(old => appendDraftBatch(old, incomingDrafts.items));
+    intake.setValue(old => ({
+      ...old,
+      entries: appendDraftBatch(old.entries, incomingDrafts.items),
+      ...(incomingDrafts.source
+        ? {
+            sources: [
+              ...(old.sources || []),
+              { ...incomingDrafts.source, ids: incomingDrafts.items.map(d => d.id) },
+            ],
+          }
+        : {}),
+    }));
     if (incomingDrafts.items[0]) setReviewFocus({ id: incomingDrafts.items[0].id, key: Date.now() });
     setIncomingDrafts(null);
   }, [incomingDrafts, book, intake.ready]);
@@ -411,6 +426,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
           profileContext: history ? profileContext : undefined,
           deviceTime: deviceDateTime(),
           text: input,
+          trackIntake: true,
           images: intent === 'record' ? images.map(i => i.data) : undefined,
           useHistory: history,
           intent,

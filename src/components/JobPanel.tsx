@@ -35,7 +35,7 @@ export function JobPanel({
   onDrafts,
 }: {
   book: string;
-  onDrafts: (drafts: Draft[], bookId?: string) => void;
+  onDrafts: (drafts: Draft[], bookId?: string, source?: { text: string; images: string[] }) => void;
 }) {
   const { t: tr, locale } = useI18n();
   const [jobs, setJobs] = useState<Job[]>([]),
@@ -64,7 +64,7 @@ export function JobPanel({
     setError('');
     const job = await request('jobs/' + id);
     if (job.kind === 'assistant' && job.result?.entries?.length) {
-      onDrafts(job.result.entries, job.book_id);
+      onDrafts(job.result.entries, job.book_id, job.result.intakeSource);
       setSelected(null);
       setOpen(false);
     } else setSelected(job);
@@ -220,7 +220,11 @@ export function JobPanel({
                 variant="primary"
                 onClick={() => {
                   try {
-                    onDrafts(selected.result.entries || selected.result.artifacts.drafts, selected.book_id);
+                    onDrafts(
+                      selected.result.entries || selected.result.artifacts.drafts,
+                      selected.book_id,
+                      selected.result.intakeSource,
+                    );
                     setSelected(null);
                     setOpen(false);
                   } catch (e) {

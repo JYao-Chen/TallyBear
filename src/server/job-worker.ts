@@ -138,14 +138,22 @@ export async function executeJob(job: any) {
           ? '正在分析问题'
           : '正在测试连接',
     );
-    if (job.kind === 'assistant')
+    if (job.kind === 'assistant') {
       result = await recognize(
         job.book_id,
         job.payload,
         { signal, onDelta: t => emit('delta', t), onStage: s => emit('status', s), checkpoint },
         user.id,
       );
-    else if (job.kind === 'memory')
+      if (job.payload.intent === 'record' && job.payload.trackIntake) {
+        result.intakeSource = {
+          text: job.payload.text,
+          images: (job.payload.images || []).filter(
+            (image: string) => typeof image === 'string' && image.startsWith('/api/receipts/'),
+          ),
+        };
+      }
+    } else if (job.kind === 'memory')
       result = await runMemoryJob(user.id, job.payload, {
         signal,
         checkpoint,
