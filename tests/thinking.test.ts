@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { consumeChatResponse, thinkingRequestParams } from '../src/server/ai';
+import { consumeChatResponse, thinkingRequestParams, withReasoningPassback } from '../src/server/ai';
 import { updateThinking } from '../src/lib/thinking';
 import { runFinanceAgent } from '../src/server/finance-agent';
 import type { chatCompletion } from '../src/server/ai';
@@ -153,4 +153,23 @@ test('runFinanceAgent 将上下文 thinking 标志透传给对话模型', async 
   } finally {
     db.query = originalQuery;
   }
+});
+
+test('思考模式下为缺少 reasoning_content 的工具调用消息补空串，其余消息不变', () => {
+  const call = { id: 'initial_summary', type: 'function', function: { name: 'financial_summary', arguments: '{}' } };
+  const messages = [
+    { role: 'system' as const, content: 's' },
+    { role: 'assistant' as const, content: null, tool_calls: [call] },
+    { role: 'tool' as const, tool_call_id: 'initial_summary', content: '{}' },
+    { role: 'assistant' as const, content: null, reasoning_content: '已有', tool_calls: [call] },
+    { role: 'assistant' as const, content: '普通回答' },
+  ];
+  const on = withReasoningPassback(messages, { thinking: { type: 'enabled' } });
+  assert.equal(on[1].reasoning_content, '');
+  assert.equal(on[3].reasoning_content, '已有');
+  assert.equal('reasoning_content' in on[4], false);
+  assert.equal('reasoning_content' in messages[1], false);
+  assert.equal(withReasoningPassback(messages, { thinking: { type: 'disabled' } }), messages);
+  assert.equal(withReasoningPassback(messages, { reasoning_effort: 'medium' }), messages);
+  assert.equal(withReasoningPassback(messages, { enable_thinking: true }), messages);
 });

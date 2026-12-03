@@ -23,6 +23,30 @@ export function thinkingRequestParams(
     return { reasoning_effort: enabled ? 'medium' : 'none' };
   return { thinking: { type: enabled ? 'enabled' : 'disabled' } };
 }
+/** 思考模式下 DeepSeek 要求每条带工具调用的助手消息都回传 reasoning_content，缺失即 HTTP 400；系统注入的调用没有思考内容，补空串。 */
+export function withReasoningPassback(messages: ChatMessage[], params: Record<string, unknown>) {
+  const thinking = params.thinking as { type?: string } | undefined;
+  if (thinking?.type !== 'enabled') return messages;
+  return messages.map(m =>
+    m.role === 'assistant' && m.tool_calls?.length && typeof m.reasoning_content !== 'string'
+      ? { ...m, reasoning_content: '' }
+      : m,
+  );
+}
+async function providerError(response: Response) {
+  try {
+    const text = await response.text();
+    let detail = text;
+    try {
+      const body = JSON.parse(text);
+      detail = body?.error?.message || body?.message || text;
+    } catch {}
+    detail = String(detail).replace(/\s+/g, ' ').trim().slice(0, 300);
+    return detail ? '：' + detail : '';
+  } catch {
+    return '';
+  }
+}
 export type ModelScope = 'recognition' | 'assistant';
 const modelScope = new AsyncLocalStorage<ModelScope>();
 export function withModelScope<T>(scope: ModelScope, run: () => T) {
@@ -114,7 +138,10 @@ export async function callModel(prompt: string, image?: string | string[], progr
     throw e;
   }
   if (!response.ok)
-    throw new Failure('模型调用失败（HTTP ' + response.status + '），请检查模型和连接配置', 502);
+    throw new Failure(
+      '模型调用失败（HTTP ' + response.status + '），请检查模型和连接配置' + (await providerError(response)),
+      502,
+    );
   let text: string | undefined;
   if (response.headers.get('content-type')?.includes('text/event-stream')) {
     if (!response.body) throw new Failure('模型没有返回内容', 502);
@@ -168,23 +195,27 @@ export async function chatCompletion(
       modelScope.getStore() === 'assistant' ? '请管理员先配置AI助手模型' : '请管理员先配置账单识别模型',
       409,
     );
-  const selectedModel = vision ? cfg.vision_model : cfg.model;
+  const selectedModel = vision ? cfg.vision_model : cfg.model,
+    thinkingParams = thinkingRequestParams(cfg.base_url, selectedModel, thinking);
   const response = await fetch(cfg.base_url.replace(/\/$/, '') + '/chat/completions', {
     method: 'POST',
     headers: { Authorization: 'Bearer ' + decrypt(cfg.encrypted_key), 'Content-Type': 'application/json' },
     body: JSON.stringify({
       model: selectedModel,
-      messages,
+      messages: withReasoningPassback(messages, thinkingParams),
       tools,
       tool_choice: 'auto',
       stream: true,
       temperature: 0.2,
-      ...thinkingRequestParams(cfg.base_url, selectedModel, thinking),
+      ...thinkingParams,
     }),
     signal,
   });
   if (!response.ok)
-    throw new Failure(`对话模型调用失败（HTTP ${response.status}），请确认模型支持工具调用`, 502);
+    throw new Failure(
+      `对话模型调用失败（HTTP ${response.status}），请检查模型和连接配置${await providerError(response)}`,
+      502,
+    );
   const message = await consumeChatResponse(response, onDelta, onReasoning);
   return { message, model: selectedModel };
 }
