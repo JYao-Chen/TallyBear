@@ -156,7 +156,11 @@ test('runFinanceAgent 将上下文 thinking 标志透传给对话模型', async 
 });
 
 test('思考模式下为缺少 reasoning_content 的工具调用消息补空串，其余消息不变', () => {
-  const call = { id: 'initial_summary', type: 'function', function: { name: 'financial_summary', arguments: '{}' } };
+  const call = {
+    id: 'initial_summary',
+    type: 'function',
+    function: { name: 'financial_summary', arguments: '{}' },
+  };
   const messages = [
     { role: 'system' as const, content: 's' },
     { role: 'assistant' as const, content: null, tool_calls: [call] },
