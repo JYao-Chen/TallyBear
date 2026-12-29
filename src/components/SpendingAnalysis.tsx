@@ -40,7 +40,7 @@ type Props = {
   onChanged: () => void;
   onReconcile: () => void;
   onPlans: () => void;
-  onAsk?: (text: string) => void;
+  onAsk?: import('@/lib/finance-query').AskChart;
   initialView?: 'overview' | 'entries';
 };
 export function SpendingAnalysis(props: Props) {
@@ -358,6 +358,7 @@ export function SpendingAnalysis(props: Props) {
                 {!loading && r && (
                   <div className={s.analysisCharts} role="region" aria-label={tr('分析图表')}>
                     <ExplorableChart
+                      onAsk={props.onAsk}
                       chart={{
                         ...chartBase,
                         id: 'analysis-categories',
@@ -369,6 +370,7 @@ export function SpendingAnalysis(props: Props) {
                       }}
                     />
                     <ExplorableChart
+                      onAsk={props.onAsk}
                       chart={{
                         ...chartBase,
                         id: 'analysis-daily',
@@ -381,6 +383,7 @@ export function SpendingAnalysis(props: Props) {
                     />
                     {income !== 0 && (
                       <ExplorableChart
+                        onAsk={props.onAsk}
                         chart={{
                           ...chartBase,
                           id: 'analysis-income',
@@ -431,6 +434,7 @@ export function SpendingAnalysis(props: Props) {
                                   .join(' · ') + ' ',
                               ],
                             ),
+                            filters ? { filters } : undefined,
                           )
                         }
                       >

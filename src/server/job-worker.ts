@@ -9,7 +9,7 @@ import { updateThinking } from '@/lib/thinking';
 import { db, transaction, withActor } from './db';
 import { member, type User } from './access';
 import { recognize } from './recognize';
-import { chatEvidence } from '@/lib/chat-context';
+import { chatEvidence, mayReuseTurn } from '@/lib/chat-context';
 import { chatVisibleText, hasChatResult } from '@/lib/chat-visible-text';
 import { runFinanceAgent } from './finance-agent';
 import { withModelScope } from './ai';
@@ -175,15 +175,26 @@ async function executeScopedJob(job: any) {
       const accessible = (await db.query('SELECT book_id FROM members WHERE user_id=$1', [user.id])).rows.map(
         r => r.book_id,
       );
-      const prior = (
-        await db.query(
-          "SELECT question,answer,artifacts FROM finance_turns WHERE conversation_id=$1 AND status='complete' ORDER BY created_at DESC LIMIT 6",
-          [b.id],
-        )
-      ).rows.reverse();
+      const allowed: string[] = b.analysisBooks ?? accessible;
+      if (!allowed.length || allowed.some(id => !accessible.includes(id)))
+        throw new Error('所选账本权限已变化，请重新选择');
+      const prior =
+        b.includePrior === false
+          ? []
+          : (
+              await db.query(
+                "SELECT question,answer,artifacts FROM finance_turns WHERE conversation_id=$1 AND status='complete' ORDER BY created_at DESC LIMIT 6",
+                [b.id],
+              )
+            ).rows
+              .filter(turn => mayReuseTurn(turn, allowed, !!b.restricted))
+              .reverse();
       result = await runFinanceAgent({
         turnId: job.id,
-        analysisBooks: b.analysisBooks,
+        analysisBooks: allowed,
+        focus: b.focus,
+        restricted: !!b.restricted,
+        includePrior: b.includePrior !== false,
         previousImages: b.previousImages,
         previousActions: b.previousActions,
         profileContext: b.profileContext,
@@ -198,7 +209,7 @@ async function executeScopedJob(job: any) {
           (b.actionId ? '\n用户正在修改待确认卡片 actionId=' + b.actionId : ''),
         month: b.month,
         images: b.images,
-        historyEvidence: prior.map(t => chatEvidence(t, accessible)),
+        historyEvidence: prior.map(t => chatEvidence(t, allowed)),
         history: prior.flatMap(t => [
           { role: 'user' as const, content: t.question },
           { role: 'assistant' as const, content: chatVisibleText(t.answer) },

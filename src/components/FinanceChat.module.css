@@ -173,3 +173,12 @@
   white-space: normal;
   overflow-wrap: anywhere;
 }
+.financeMain {width:min(100%,900px);}
+.financeMessages {overscroll-behavior-y:contain;scrollbar-gutter:stable;}
+.financeQuestion {max-width:min(88%,620px);}
+.financeAnswer {margin-top:14px;min-width:0;}
+.financeAnswer p {max-width:76ch;line-height:1.7;margin-block:.55em;}
+.financeTurn[data-hit]{outline:2px solid var(--focus);outline-offset:4px;border-radius:12px;}
+.financeHistoryRow button:first-child {min-width:0;white-space:normal;}
+.financeSuggestions button{white-space:normal;overflow-wrap:anywhere;}
+@media(max-width:730px){.financeMain .financeMessages{padding:12px;}.financeTurn{margin-bottom:20px;}.financeQuestion{padding:10px 12px;}.financeEmpty{padding:14px 4px;}}

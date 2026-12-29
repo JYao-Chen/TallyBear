@@ -669,3 +669,102 @@ test(
     assert.deepEqual((await api('GET', 'data', undefined, 200, other)).checks, []);
   },
 );
+
+test(
+  'limited chat filters previous messages, makes scoped queries and rejects broader tools',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { api, user, other, book, wallet, db } = await fixture();
+    const { executeFinanceTool } = await import('../src/server/finance-agent');
+    const { mayReuseTurn } = await import('../src/lib/chat-context');
+    const second = (await api('POST', 'books', { name: 'Excluded', kind: 'private' })).id;
+    const current = 'books/' + book + '/chat';
+    const id = (await api('POST', current, { operation: 'create' })).id;
+    const old = randomUUID();
+    const previous = {
+      analysisBooks: [{ id: second }],
+      actions: [{ id: randomUUID(), status: 'pending' }],
+      images: ['/api/receipts/' + randomUUID()],
+    };
+    await db.query(
+      "insert into finance_turns(id,conversation_id,question,answer,status,artifacts) values($1,$2,'Earlier search needle','Secret keyword','complete',$3)",
+      [old, id, previous],
+    );
+    assert.equal(mayReuseTurn({ artifacts: previous }, [book], true), false);
+    assert.equal(
+      mayReuseTurn({ artifacts: { analysisBooks: [{ id: book }], restricted: true } }, [book], true),
+      true,
+    );
+    assert.equal((await api('GET', current + '?search=KEYWORD')).matches[0].turn, old);
+    assert.equal((await api('GET', current + '?search=needle')).matches[0].id, id);
+    await db.query("INSERT INTO members VALUES($1,$2,'viewer')", [book, other.id]);
+    assert.deepEqual((await api('GET', current + '?search=needle', undefined, 200, other)).matches, []);
+    const requestId = randomUUID(),
+      range = { from: '2026-05-01', to: '2026-05-31' };
+    const send = {
+      operation: 'send',
+      id,
+      requestId,
+      month: '2026-05',
+      text: 'Category comparison',
+      analysisBooks: [book],
+      background: true,
+      useHistory: true,
+    };
+    await api('POST', current, { ...send, analysisBooks: [randomUUID()] }, 403);
+    await api('POST', current, { ...send, focus: { filters: { ...range, bookIds: [second] } } }, 403);
+    await api('POST', current, {
+      ...send,
+      focus: { filters: { ...range, bookIds: [book], categories: ['餐饮'], min: 500 } },
+    });
+    const { payload } = (await db.query('select payload from ai_jobs where id=$1', [requestId])).rows[0];
+    assert.deepEqual(payload.analysisBooks, [book]);
+    assert.deepEqual(payload.previousActions, []);
+    assert.deepEqual(payload.previousImages, []);
+    assert.equal(payload.restricted, true);
+    assert.equal(payload.useHistory, false);
+    assert.equal(payload.focus.filters.min, 500);
+    await api('POST', 'jobs/' + requestId + '/cancel', {});
+    for (const b of [book, second])
+      await api('POST', 'books/' + b + '/transactions', {
+        entries: [
+          {
+            id: randomUUID(),
+            kind: 'expense',
+            amount: b === book ? 111 : 999,
+            category: '餐饮',
+            payee: 'Cafe',
+            date: range.from,
+            accountId: wallet,
+          },
+        ],
+      });
+    const ctx = {
+      book,
+      analysisBooks: [book],
+      restricted: true,
+      user,
+      images: [],
+      signal: new AbortController().signal,
+    };
+    const use = (name: string, params: unknown) =>
+      executeFinanceTool(name, params, ctx, { tools: [], charts: [], drafts: [] });
+    const data = await use('find_transactions', range);
+    assert.equal(data.totals.expense, 111);
+    assert.equal(data.rows[0].wallet_balances, undefined);
+    await assert.rejects(use('financial_summary', { ...range, bookIds: [second] }), /超出/);
+    await assert.rejects(use('financial_summary', { ...range, scope: 'personal_wallet' }), /超出/);
+    await assert.rejects(use('budget_and_subscriptions', { month: '2026-05', bookIds: [second] }), /超出/);
+    for (const tool of [
+      'account_cashflow',
+      'read_system',
+      'search_system',
+      'execute_action',
+      'search_memory',
+      'prepare_entries',
+      'activity_overview',
+      'family_options',
+    ])
+      await assert.rejects(use(tool, {}), /只读/);
+  },
+);

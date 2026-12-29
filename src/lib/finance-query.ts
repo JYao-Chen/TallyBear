@@ -136,3 +136,11 @@ export function chartDetailParams(
   }
   return p;
 }
+
+export const followQuerySchema = z.object({
+  filters: financeQuerySchema,
+  dimension: z.enum(financeDimensions).optional(),
+  metric: z.enum(['net_expense', 'income', 'item_amount', 'quantity', 'unit_price']).optional(),
+});
+export type FollowQuery = z.infer<typeof followQuerySchema>;
+export type AskChart = (text: string, focus?: FollowQuery) => void;

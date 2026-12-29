@@ -1,3 +1,5 @@
+import { followQuerySchema } from '@/lib/finance-query';
+import { mayReuseTurn } from '@/lib/chat-context';
 import { confirmChatAction, actionOptions } from './chat-actions';
 import { sanitizeProfileContext } from './personal-profile';
 import { profileContextSchema } from '@/lib/personal-profile';
@@ -5,7 +7,7 @@ import { deployment } from '@/lib/deployment';
 import { randomUUID } from 'node:crypto';
 import { z } from 'zod';
 import { db, transaction } from './db';
-import { Failure, type User, member } from './access';
+import { Failure, type User } from './access';
 import { enqueue, watchJob } from './jobs';
 const uuid = z.string().uuid();
 export async function financeChat(
@@ -18,6 +20,18 @@ export async function financeChat(
 ) {
   if (method === 'GET') {
     if (params.has('options')) return actionOptions(uuid.parse(params.get('options')), u);
+    if (params.has('search')) {
+      const term = z.string().trim().min(1).max(200).parse(params.get('search'));
+      const matches = await db.query<{ id: string; turn: string }>(
+        `
+        SELECT DISTINCT ON(c.id) c.id, t.id AS turn
+        FROM finance_conversations c JOIN finance_turns t ON t.conversation_id=c.id
+        WHERE c.user_id=$1 AND (strpos(lower(t.question),lower($2))>0 OR strpos(lower(t.answer),lower($2))>0)
+        ORDER BY c.id,t.created_at DESC,t.id`,
+        [u.id, term],
+      );
+      return { matches: matches.rows };
+    }
     const id = params.get('id');
     if (id) {
       uuid.parse(id);
@@ -148,7 +162,9 @@ export async function financeChat(
   const b = z
     .object({
       profileContext: profileContextSchema.optional(),
+      focus: followQuerySchema.optional(),
       analysisBooks: z.array(uuid).min(1).optional(),
+      includePrior: z.boolean().default(true),
       actionId: uuid.optional(),
       deviceTime: z.string().max(30).optional(),
       useHistory: z.boolean().default(false),
@@ -167,11 +183,23 @@ export async function financeChat(
     })
     .parse(body);
   if (!b.text.trim() && !b.images.length) throw new Failure('请输入问题或添加账单图片');
-  b.profileContext = await sanitizeProfileContext(u.id, b.profileContext);
-  b.analysisBooks = (
-    await db.query('SELECT book_id FROM members WHERE user_id=$1 ORDER BY book_id', [u.id])
+  const restricted = b.analysisBooks !== undefined;
+  const permitted = (
+    await db.query<{ book_id: string }>('SELECT book_id FROM members WHERE user_id=$1 ORDER BY book_id', [
+      u.id,
+    ])
   ).rows.map(r => r.book_id);
-  for (const selected of b.analysisBooks || [book]) await member(selected, u);
+  b.analysisBooks = restricted ? [...new Set(b.analysisBooks)] : permitted;
+  if (!b.analysisBooks.length || b.analysisBooks.some(id => !permitted.includes(id)))
+    throw new Failure('所选账本权限已变化，请重新选择', 403);
+  if (restricted && b.images.length) throw new Failure('限定账本时仅支持只读分析，请先移除图片');
+  if (
+    b.focus?.filters.bookIds?.some(id => !b.analysisBooks!.includes(id)) ||
+    (restricted && b.focus && b.focus.filters.scope !== 'books')
+  )
+    throw new Failure('超出本次分析范围', 403);
+  b.useHistory = b.useHistory && !restricted;
+  b.profileContext = b.useHistory ? await sanitizeProfileContext(u.id, b.profileContext) : undefined;
   await transaction(async c => {
     if (
       !(
@@ -198,7 +226,9 @@ export async function financeChat(
           [id],
         )
       ).rows[0]?.artifacts || {};
-    const previousActions = previous.actions || [];
+    const carry =
+      b.includePrior && !restricted && mayReuseTurn({ artifacts: previous }, b.analysisBooks!, false);
+    const previousActions = carry ? previous.actions || [] : [];
     if (b.actionId && !previousActions.some((a: any) => a.id === b.actionId && a.status === 'pending'))
       throw new Failure('这项操作已处理，请刷新对话', 409);
     await c.query('INSERT INTO finance_turns(id,conversation_id,question,artifacts) VALUES($1,$2,$3,$4)', [
@@ -206,6 +236,8 @@ export async function financeChat(
       id,
       b.text || (b.language === 'en' ? 'Please read the attached receipts' : '请识别附图账单'),
       {
+        restricted,
+        includePrior: b.includePrior,
         analysisBooks: (
           await c.query('SELECT id,name FROM books WHERE id=ANY($1::uuid[])', [b.analysisBooks])
         ).rows,
@@ -228,7 +260,7 @@ export async function financeChat(
       u,
       book,
       'chat',
-      { ...b, id, previousActions, previousImages: previous.images || [] },
+      { ...b, id, restricted, previousActions, previousImages: carry ? previous.images || [] : [] },
       b.requestId,
       c,
     );

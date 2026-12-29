@@ -193,6 +193,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     id: string;
     text: string;
     source?: 'help' | 'context';
+    focus?: import('@/lib/finance-query').FollowQuery;
   } | null>(null);
   const [aiProgress, setAIProgress] = useState(''),
     [aiCharacters, setAICharacters] = useState(0),
@@ -495,8 +496,8 @@ export default function Workspace({ children }: { children?: ReactNode }) {
       showDraftCenter(true);
     });
   }
-  function askAbout(text: string) {
-    setChatPrefill({ id: newId(), text, source: 'context' });
+  function askAbout(text: string, focus?: import('@/lib/finance-query').FollowQuery) {
+    setChatPrefill({ id: newId(), text, source: 'context', focus });
     showChat(true);
   }
   function switchPage(p: string) {

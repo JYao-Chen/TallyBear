@@ -8,7 +8,13 @@ import { useI18n } from './LanguageProvider';
 import s from './AnalysisExplorer.module.css';
 const Explorer = lazy(() => import('./AnalysisExplorer'));
 
-export function ExplorableChart({ chart }: { chart: ChartArtifact }) {
+export function ExplorableChart({
+  chart,
+  onAsk,
+}: {
+  chart: ChartArtifact;
+  onAsk?: import('@/lib/finance-query').AskChart;
+}) {
   const { t } = useI18n();
   const [expanded, setExpanded] = useState(!!chart.panels?.length);
   const plot = <FinanceChart chart={chart} />;
@@ -33,6 +39,33 @@ export function ExplorableChart({ chart }: { chart: ChartArtifact }) {
             ? t('查看数据与支出模拟')
             : t('查看数据表')}
       </Button>
+      {onAsk && chart.filters && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={() =>
+            onAsk(
+              t('继续分析「{0}」从 {1} 到 {2} 的数据，并给出可核对的交易。', [
+                chart.title,
+                chart.from,
+                chart.to,
+              ]),
+              {
+                filters: {
+                  ...chart.filters!,
+                  from: chart.from,
+                  to: chart.to,
+                  bookIds: chart.books ?? chart.filters!.bookIds,
+                },
+                metric: chart.metric,
+                dimension: chart.dimension as import('@/lib/finance-query').FinanceDimension,
+              },
+            )
+          }
+        >
+          {t('追问这张图')}
+        </Button>
+      )}
     </div>
   );
 }

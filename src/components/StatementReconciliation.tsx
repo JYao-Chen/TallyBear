@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { useState } from 'react';
 import { Rows3 } from 'lucide-react';
 import { formatMoney } from '@/lib/deployment';
@@ -11,6 +12,7 @@ import styles from './StatementReconciliation.module.css';
 
 function RecordLine({ item }: { item: StatementRecord }) {
   const { t: tr } = useI18n();
+  const mask = useMask();
   return (
     <div className="reconciliation-row">
       <span>
@@ -18,8 +20,8 @@ function RecordLine({ item }: { item: StatementRecord }) {
         <small>
           {item.date}
           {item.occurredAt ? ' · ' + item.occurredAt : ''}
-          {item.orderId ? ' · ' + tr('订单号') + ' ' + item.orderId : ''}
-          {item.externalId ? ' · ' + tr('流水号') + ' ' + item.externalId : ''}
+          {item.orderId ? ' · ' + tr('订单号') + ' ' + mask(item.orderId) : ''}
+          {item.externalId ? ' · ' + tr('流水号') + ' ' + mask(item.externalId) : ''}
         </small>
       </span>
       <strong>{formatMoney(item.amount)}</strong>
@@ -28,6 +30,7 @@ function RecordLine({ item }: { item: StatementRecord }) {
 }
 export function Comparison({ item }: { item: Result['ambiguous'][number] | Result['matched'][number] }) {
   const { t: tr } = useI18n();
+  const mask = useMask();
   const { statement, ledger } = item;
   const fields = [
     ['金额', (r: StatementRecord) => formatMoney(r.amount)],
@@ -44,8 +47,8 @@ export function Comparison({ item }: { item: Result['ambiguous'][number] | Resul
     ['日期', (r: StatementRecord) => r.date],
     ['时间', (r: StatementRecord) => r.occurredAt],
     ['平台', (r: StatementRecord) => r.platform],
-    ['流水号', (r: StatementRecord) => r.externalId],
-    ['订单号', (r: StatementRecord) => r.orderId],
+    ['流水号', (r: StatementRecord) => mask(r.externalId)],
+    ['订单号', (r: StatementRecord) => mask(r.orderId)],
   ] as const;
   return (
     <section className={styles.comparison}>

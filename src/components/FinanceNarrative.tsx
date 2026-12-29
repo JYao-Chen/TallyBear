@@ -46,8 +46,10 @@ export function FinanceNarrative({
   text,
   artifacts,
   book,
+  onAsk,
 }: {
   book?: string;
+  onAsk?: import('@/lib/finance-query').AskChart;
   text: string;
   artifacts?: Partial<AgentArtifact>;
 }) {
@@ -106,7 +108,7 @@ export function FinanceNarrative({
           chart = charts.find(c => c.id === id);
         if (chart) {
           used.add(chart.id);
-          return <ExplorableChart key={i} chart={chart} />;
+          return <ExplorableChart onAsk={onAsk} key={i} chart={chart} />;
         }
         return (
           <ReactMarkdown
@@ -125,7 +127,7 @@ export function FinanceNarrative({
       {charts
         .filter(c => !used.has(c.id))
         .map(c => (
-          <ExplorableChart key={c.id} chart={c} />
+          <ExplorableChart onAsk={onAsk} key={c.id} chart={c} />
         ))}
     </div>
   );

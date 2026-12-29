@@ -7,6 +7,9 @@ import type { ProfileContext } from '@/lib/personal-profile';
 import { PagedList } from './PagedList';
 
 import { placeChatCards } from '@/lib/chat-card-placement';
+import type { FollowQuery } from '@/lib/finance-query';
+import { ChatScope } from './ChatScope';
+import { useResource } from '@/hooks/useResource';
 import { FinanceComposer } from './FinanceComposer';
 import type { ChatAction } from '@/lib/chat-actions';
 import { ChatActionCards } from './ChatActionCards';
@@ -116,7 +119,7 @@ export function FinanceChat({
   onChanged?: () => Promise<unknown>;
   initialTarget?: { id: string; entity: string };
   onTargetOpened?: () => void;
-  initialPrompt?: { id: string; text: string; source?: 'help' | 'context' };
+  initialPrompt?: { id: string; text: string; focus?: FollowQuery; source?: 'help' | 'context' };
   onPromptOpened?: () => void;
   book: string;
   month: string;
@@ -155,6 +158,11 @@ export function FinanceChat({
       title: string;
       version?: number;
     } | null>(null);
+  const [focus, attach] = useState<FollowQuery>();
+  const [restricted, setScope] = useState<string[]>();
+  const [includePrior, allowPrior] = useState(true);
+  const [hit, highlight] = useState<string>(),
+    [windowSize, showMore] = useState(20);
   const [libraryQuery, searchLibrary] = useState('');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [replyAction, setReplyAction] = useState<ChatAction | null>(null);
@@ -244,13 +252,43 @@ export function FinanceChat({
     setList(d.conversations);
     setReports(d.reports);
   }
-  async function load(next: string) {
+  function askChart(prompt: string, query?: FollowQuery) {
+    if (
+      restricted &&
+      query &&
+      (query.filters.scope !== 'books' || query.filters.bookIds?.some(id => !restricted.includes(id)))
+    )
+      return setError('超出本次分析范围');
+    setText(prompt);
+    attach(query);
+    setTab('chat');
+    setReport(null);
+    setReplyAction(null);
+    requestAnimationFrame(() => bodyRef.current?.parentElement?.querySelector('textarea')?.focus());
+  }
+  function restoreView(records: Turn[], target?: string) {
+    attach(undefined);
+    const last = records.at(-1)?.artifacts;
+    setScope(
+      last?.restricted
+        ? (last.analysisBooks?.map(b => b.id).filter(id => books.some(b => b.id === id)) ?? [])
+        : undefined,
+    );
+    allowPrior(last?.includePrior !== false);
+    highlight(target);
+    const start = target ? records.findIndex(v => v.id === target) : -1;
+    showMore(start < 0 ? 20 : Math.max(20, records.length - start));
+    nearBottom.current = !target;
+    setTurns(records);
+  }
+  async function load(next: string, target?: string) {
     setError('');
     setReplyAction(null);
     try {
       const d = await api(book, undefined, next);
       setId(next);
-      setTurns(d.turns);
+      if (next !== id || target) restoreView(d.turns, target);
+      else setTurns(d.turns);
       setReport(null);
       setTab('chat');
     } catch (e) {
@@ -270,7 +308,7 @@ export function FinanceChat({
         if (!alive) return;
         if (initialTarget.entity === 'conversation') {
           setId(initialTarget.id);
-          setTurns(d.turns);
+          restoreView(d.turns);
           setReport(null);
           setTab('chat');
         } else {
@@ -293,6 +331,9 @@ export function FinanceChat({
     setReport(null);
     setTab('chat');
     setText(tr(initialPrompt.text));
+    attach(initialPrompt.focus);
+    if (initialPrompt.focus?.filters.scope === 'books' && initialPrompt.focus.filters.bookIds)
+      setScope(initialPrompt.focus.filters.bookIds);
     setNotice(
       initialPrompt.source === 'context'
         ? ''
@@ -325,7 +366,11 @@ export function FinanceChat({
     if (nearBottom.current) bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight });
   }, [turns, status]);
   useEffect(() => {
-    if (!id || busy) return;
+    if (hit) bodyRef.current?.querySelector('[data-hit]')?.scrollIntoView({ block: 'start' });
+  }, [hit, id]);
+  const running = turns.some(t => t.status === 'running');
+  useEffect(() => {
+    if (!id || busy || !running) return;
     let alive = true;
     const t = setInterval(
       () =>
@@ -340,7 +385,7 @@ export function FinanceChat({
       alive = false;
       clearInterval(t);
     };
-  }, [book, id, busy]);
+  }, [book, id, busy, running]);
   const appliedActions = turns
     .flatMap(t =>
       (t.artifacts.actions || [])
@@ -356,6 +401,10 @@ export function FinanceChat({
     if (appliedActions) void onChanged?.();
   }, [appliedActions, onChanged]);
   async function send(prompt = text) {
+    if (restricted && (!restricted.length || restricted.some(id => !books.some(b => b.id === id))))
+      return setError('所选账本权限已变化，请重新选择');
+    if (restricted && images.length) return setError('限定账本时仅支持只读分析，请先移除图片');
+    highlight(undefined);
     if (busy || uploading || turns.some(t => t.status === 'running') || (!prompt.trim() && !images.length))
       return;
     setError('');
@@ -394,9 +443,12 @@ export function FinanceChat({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          profileContext: useHistory ? profileContext : undefined,
+          analysisBooks: restricted,
+          focus,
+          includePrior,
+          profileContext: useHistory && !restricted ? profileContext : undefined,
           deviceTime: deviceDateTime(),
-          useHistory,
+          useHistory: !restricted && useHistory,
           thinking,
           operation: 'send',
           actionId: replyAction?.id,
@@ -411,6 +463,7 @@ export function FinanceChat({
       const savedBody = await saved.json();
       if (!saved.ok) throw new Error(savedBody.error || '消息未发送，请重试');
       persisted = true;
+      attach(undefined);
       setProfileContext(undefined);
       setText('');
       setImages([]);
@@ -526,8 +579,15 @@ export function FinanceChat({
   const cardsByTurn = placeChatCards(turns),
     latestTurn = turns.at(-1);
   const searchTerm = libraryQuery.trim().toLowerCase();
+  const lookup = useResource<{ matches: { id: string; turn: string }[] }>(
+    tab === 'chat' && searchTerm ? 'books/' + book + '/chat?search=' + encodeURIComponent(searchTerm) : null,
+    list,
+    200,
+  );
+  const matchIds = new Map(lookup.data?.matches.map(m => [m.id, m.turn]));
   const matches = (tab === 'chat' ? list : reports).filter(
     item =>
+      (tab === 'chat' && matchIds.has(item.id)) ||
       item.title.toLowerCase().includes(searchTerm) ||
       ('content' in item &&
         typeof item.content === 'string' &&
@@ -545,6 +605,9 @@ export function FinanceChat({
           onClick={() => {
             setId('');
             setTurns([]);
+            attach(undefined);
+            highlight(undefined);
+            showMore(20);
             setReplyAction(null);
             setReport(null);
             setTab('chat');
@@ -580,11 +643,15 @@ export function FinanceChat({
           type="search"
           placeholder={tr('搜索对话或报告')}
           aria-label={tr('搜索对话或报告')}
+          maxLength={200}
           value={libraryQuery}
           onChange={e => searchLibrary(e.target.value)}
         />
       )}
-      {tab !== 'actions' && !matches.length && searchTerm && <p>{tr('没有匹配结果')}</p>}
+      {lookup.error && <Button onClick={lookup.retry}>{tr('读取失败，点击重试')}</Button>}
+      {tab !== 'actions' && !matches.length && !lookup.pending && !lookup.error && searchTerm && (
+        <p>{tr('没有匹配结果')}</p>
+      )}
       <div className={styles.financeHistory}>
         {tab === 'actions' ? (
           history.length ? (
@@ -620,7 +687,7 @@ export function FinanceChat({
                   aria-pressed={tab === 'chat' ? item.id === id : item.id === report?.id}
                   disabled={busy}
                   onClick={() => {
-                    if (tab === 'chat') load(item.id);
+                    if (tab === 'chat') load(item.id, matchIds.get(item.id));
                     else setReport(item as Report);
                     setLibraryOpen(false);
                   }}
@@ -701,6 +768,9 @@ export function FinanceChat({
               onClick={() => {
                 setId('');
                 setTurns([]);
+                attach(undefined);
+                highlight(undefined);
+                showMore(20);
                 setProfileContext(undefined);
                 setReplyAction(null);
                 setReport(null);
@@ -782,7 +852,12 @@ export function FinanceChat({
                   </p>
                 </details>
                 <div data-report-body className={styles.reportBody}>
-                  <FinanceNarrative book={book} text={report.content} artifacts={report.artifacts} />
+                  <FinanceNarrative
+                    onAsk={askChart}
+                    book={book}
+                    text={report.content}
+                    artifacts={report.artifacts}
+                  />
                 </div>
               </>
             ) : tab === 'reports' ? (
@@ -799,12 +874,15 @@ export function FinanceChat({
                     <h2>{tr('想记什么，聊聊就好')}</h2>
                     <p className={styles.financeWelcomeCaption}>{tr('记账、整理订阅，或看看最近的开销。')}</p>
                     <div className={styles.financeSuggestions}>
-                      {[
-                        '帮我记一笔，缺少的信息请问我',
-                        '帮我设置一个周期订阅',
-                        '把通勤消费保存为常用一笔',
-                        '分析这个月的财务状况，生成图文报告',
-                      ].map(q => (
+                      {(restricted
+                        ? ['按类别分析这个月的消费', '对比近三个月的支出趋势']
+                        : [
+                            '帮我记一笔，缺少的信息请问我',
+                            '帮我设置一个周期订阅',
+                            '把通勤消费保存为常用一笔',
+                            '分析这个月的财务状况，生成图文报告',
+                          ]
+                      ).map(q => (
                         <Button
                           key={q}
                           disabled={busy}
@@ -819,8 +897,18 @@ export function FinanceChat({
                     </div>
                   </div>
                 )}
-                {turns.map((t, index) => (
-                  <article className={styles.financeTurn} key={t.id}>
+                {turns.length > windowSize && (
+                  <Button
+                    onClick={() => {
+                      nearBottom.current = false;
+                      showMore(n => n + 20);
+                    }}
+                  >
+                    {tr('显示更早的问答')}
+                  </Button>
+                )}
+                {turns.slice(-windowSize).map((t, index) => (
+                  <article data-hit={t.id === hit || undefined} className={styles.financeTurn} key={t.id}>
                     <div className={styles.financeQuestion}>
                       <QueryScope books={t.artifacts.analysisBooks} />
                       <span>{t.question}</span>
@@ -850,7 +938,12 @@ export function FinanceChat({
                           ))}
                         </details>
                       )}
-                      <FinanceNarrative book={book} text={t.answer} artifacts={t.artifacts} />
+                      <FinanceNarrative
+                        onAsk={askChart}
+                        book={book}
+                        text={t.answer}
+                        artifacts={t.artifacts}
+                      />
                       {t.error && <p className={styles.error}>{t.error}</p>}
                       {!t.artifacts.actions?.length && t.artifacts.drafts?.length > 0 && (
                         <div className={styles.draftChatCard}>
@@ -981,8 +1074,27 @@ export function FinanceChat({
         )}
         {tab === 'chat' && !report && (
           <FinanceComposer
+            focus={focus}
+            onClearFocus={() => attach(undefined)}
+            restricted={!!restricted}
+            scopeControl={
+              <ChatScope
+                books={books}
+                current={book}
+                selected={restricted}
+                includePrior={includePrior}
+                history={allowPrior}
+                busy={busy}
+                onChange={ids => {
+                  setScope(ids);
+                  attach(undefined);
+                  setReplyAction(null);
+                  setProfileContext(undefined);
+                }}
+              />
+            }
             locationControl={
-              useHistory ? (
+              useHistory && !restricted ? (
                 <ProfileLocation value={profileContext} onChange={setProfileContext} disabled={busy} />
               ) : undefined
             }
@@ -1095,6 +1207,9 @@ export function FinanceChat({
               } else if (id === deleteTarget.id) {
                 setId('');
                 setTurns([]);
+                attach(undefined);
+                highlight(undefined);
+                showMore(20);
                 setReplyAction(null);
               }
               setDeleteTarget(null);
