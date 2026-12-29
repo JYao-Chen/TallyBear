@@ -13,5 +13,21 @@
       "type": "image/svg+xml",
       "purpose": "any"
     }
+  ],
+  "id": "/",
+  "scope": "/",
+  "shortcuts": [
+    {
+      "name": "手动记一笔",
+      "url": "/entry?mode=manual"
+    },
+    {
+      "name": "对账中心",
+      "url": "/entries/reconcile"
+    },
+    {
+      "name": "收支分析",
+      "url": "/analysis"
+    }
   ]
 }

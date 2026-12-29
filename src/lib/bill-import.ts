@@ -1,4 +1,4 @@
-import { normalizeTransactionTime } from './entry-time';
+import { normalizeTransactionTime, validEntryDate } from './entry-time';
 import { deployment } from './deployment';
 import type { AccountIdentity } from './accounts';
 import Papa from 'papaparse';
@@ -123,4 +123,70 @@ export function matchBillAccount(method: string, accounts: (AccountIdentity & { 
       matches = accounts.filter(a => a.type === 'alipay' || a.name === '支付宝');
   }
   return matches.length === 1 ? matches[0] : undefined;
+}
+
+/** Clipboard format is explicit: no inferred sign, payment status or wallet. */
+export function parseTable(
+  text: string,
+  accounts: (AccountIdentity & { id: string })[],
+  newId: () => string,
+) {
+  if (text.length > 5 * 1024 * 1024) throw Error('账单文件不能超过5MB');
+  const parsed = Papa.parse<string[]>(text, {
+    skipEmptyLines: 'greedy',
+    delimiter: text.includes('\t') ? '\t' : ',',
+  });
+  if (parsed.errors.some(e => e.type === 'Quotes'))
+    throw Error('CSV引号格式不完整，请重新导出，避免误读金额');
+  const rows = parsed.data;
+  const types: Record<string, Draft['kind']> = {
+    支出: 'expense',
+    收入: 'income',
+    退款: 'refund',
+    expense: 'expense',
+    income: 'income',
+    refund: 'refund',
+  };
+  if (rows[0] && /^(日期|date)$/i.test(rows[0][0].trim())) rows.shift();
+  if (!rows.length || rows.length > 1000) throw Error('粘贴 1 至 1000 行记录');
+  return rows.map((cells, index): Draft => {
+    const [when, kind, amount, payee, category, wallet, ref, extra] = cells.map(v => v.trim());
+    const date = when.slice(0, 10).replaceAll('/', '-');
+    if (!Object.hasOwn(types, kind) || !amount || extra !== undefined || !payee || !validEntryDate(date))
+      throw Error('请核对表格的日期、类型、金额和商家列');
+    const time = normalizeTransactionTime(when.slice(10).trim().replace(/^T/, ''));
+    if (when.length > 10 && !time) throw Error('交易时间无效');
+    const matches = accounts.filter(a => a.name === wallet);
+    return {
+      id: newId(),
+      date,
+      occurredAt: time,
+      kind: types[kind],
+      amount: amountToCents(amount),
+      payee,
+      category: category || '',
+      accountId: matches.length === 1 ? matches[0].id : '',
+      externalId: ref,
+      source: 'Table ' + (index + 1),
+      note: '',
+      status: 'paid',
+    };
+  });
+}
+export type StatementInput = {
+  id: string;
+  source: string;
+  lines: Draft[];
+  warnings?: string[];
+  skipped?: number;
+};
+export async function readStatementFile(
+  file: File,
+  accounts: (AccountIdentity & { id: string })[],
+  newId: () => string,
+): Promise<StatementInput> {
+  if (file.size > 5 * 1024 * 1024) throw Error('账单文件不能超过5MB');
+  const { text } = decodeBill(await file.arrayBuffer());
+  const { entries, warnings, skipped } = parseBill(text, accounts, newId);
+  return { id: newId(), source: file.name.slice(0, 180), lines: entries, warnings, skipped };
 }

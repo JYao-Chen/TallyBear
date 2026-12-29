@@ -1,16 +1,21 @@
 'use client';
-import { useI18n } from './LanguageProvider';
 import { useEffect } from 'react';
 
 // Safari resizes its visual viewport rather than the layout when the keyboard opens.
 export function MobileViewport() {
-  const { t: tr, locale } = useI18n();
+  useEffect(() => {
+    if (process.env.NODE_ENV === 'production' && 'serviceWorker' in navigator)
+      void navigator.serviceWorker.register('/tallybear-sw.js', { scope: '/' }).catch(() => {});
+  }, []);
   useEffect(() => {
     const viewport = window.visualViewport;
     if (!viewport) return;
     const update = () => {
       const editing = document.activeElement?.matches('input,textarea,[contenteditable="true"]');
       const keyboard = window.innerWidth <= 730 && !!editing && window.innerHeight - viewport.height > 120;
+      if (keyboard && !document.documentElement.hasAttribute('data-keyboard')) {
+        document.activeElement?.scrollIntoView({ block: 'center', inline: 'nearest' });
+      }
       document.documentElement.toggleAttribute('data-keyboard', keyboard);
       document.documentElement.style.setProperty('--visible-height', `${viewport.height}px`);
       document.documentElement.style.setProperty(

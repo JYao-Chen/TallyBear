@@ -224,8 +224,10 @@ export function QuickEntry({
       });
     return () => c.abort();
   }, [repaying, saved]);
+  // Hydrating an unchanged server draft must not issue a PUT or wake other tabs.
+  const entered = useRef(false);
   useEffect(() => {
-    if (initial || reviewDraft) return;
+    if (!entered.current || initial || reviewDraft) return;
     let cents = 0;
     try {
       cents = amount ? amountToCents(amount) : 0;
@@ -288,7 +290,14 @@ export function QuickEntry({
     destination,
     activityId,
     claimRecipient,
+    reviewDraft,
   ]);
+  useEffect(() => {
+    entered.current = true;
+    return () => {
+      entered.current = false;
+    };
+  }, []);
   function fillFromOriginal(row: SearchResult) {
     setChanged(
       old =>
@@ -736,7 +745,8 @@ export function QuickEntry({
                 />
                 <AmountPad
                   value={amount}
-                  disabled={busy}
+                  canSubmit={!initial && !reviewDraft && !!account}
+                  disabled={busy || recognizing || photoBusy || !activityLoaded}
                   onApply={v => {
                     mark('amount');
                     setAmount(v);

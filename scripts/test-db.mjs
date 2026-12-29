@@ -12,6 +12,7 @@ const env = { ...process.env, MIGRATION_TEST_DATABASE_URL: url.toString() };
 for (const key of [
   'ASSISTANT_ACTIONS',
   'HTTP',
+  'COMPLETION',
   'JOBS',
   'STATS',
   'STATS_FAMILY',

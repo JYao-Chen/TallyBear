@@ -301,3 +301,8 @@
 }
 .device {display:flex;gap:8px;justify-content:space-between;align-items:center;padding:12px 0;flex-wrap:wrap;border-bottom:1px solid var(--line);}
 .device small {display:block;margin-top:4px;font-size:var(--text-sm);color:var(--muted);}
+@media(max-width:730px){
+ .tabbar .tab:not(.tabPrimary)[aria-current='page'] {background:var(--accent-soft);border-radius:14px;}
+ .tabbar .tabPrimary {width:50px;height:50px;border-radius:16px;}
+ :global(html[data-keyboard]) .tabbar {display:none;}
+}

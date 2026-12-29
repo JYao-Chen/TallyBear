@@ -10,10 +10,12 @@ export function AmountPad({
   value,
   disabled,
   onApply,
+  canSubmit = false,
 }: {
   value: string;
   disabled: boolean;
   onApply: (value: string) => void;
+  canSubmit?: boolean;
 }) {
   const { t } = useI18n();
   const [expression, set] = useState<string | null>(null);
@@ -48,7 +50,8 @@ export function AmountPad({
           ))}
           <Button onClick={() => press('C')}>{t('清空')}</Button>
           <Button
-            variant="primary"
+            className={s.apply}
+            variant={canSubmit ? 'secondary' : 'primary'}
             disabled={result === null || disabled}
             onClick={() => {
               if (result !== null) {
@@ -59,6 +62,24 @@ export function AmountPad({
           >
             {t('使用计算结果')}
           </Button>
+          {canSubmit && (
+            <Button
+              className={s.saveAmount}
+              variant="primary"
+              disabled={result === null || disabled}
+              onClick={e => {
+                if (result === null) return;
+                const form = e.currentTarget.form;
+                onApply((result / 100).toFixed(2));
+                set(null);
+                requestAnimationFrame(() => {
+                  if (form?.isConnected) form.requestSubmit();
+                });
+              }}
+            >
+              {t('使用结果并保存这笔账')}
+            </Button>
+          )}
         </div>
       </Sheet>
     </>

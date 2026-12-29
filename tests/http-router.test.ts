@@ -50,6 +50,7 @@ user /books/:book/organize GET POST
 user /books/:book/photos POST DELETE
 user /books/:book/products GET
 user /books/:book/receipts GET
+user /books/:book/reconciliation GET POST
 user /books/:book/recurring GET
 user /books/:book/refund-options GET
 user /books/:book/report GET

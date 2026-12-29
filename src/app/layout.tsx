@@ -32,7 +32,8 @@ export async function generateMetadata() {
       locale === 'en'
         ? themes[theme].manifest.replace('.webmanifest', '-en.webmanifest')
         : themes[theme].manifest,
-    icons: { icon: themes[theme].icon },
+    appleWebApp: { capable: true, title: themes[theme].name, statusBarStyle: 'default' },
+    icons: { icon: themes[theme].icon, apple: themes[theme].icon },
   };
 }
 export default async function Layout({ children }: { children: React.ReactNode }) {

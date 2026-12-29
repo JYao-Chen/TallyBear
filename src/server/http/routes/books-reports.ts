@@ -1,3 +1,4 @@
+import { statements, changeStatement } from '@/server/statement-batches';
 import { recordingDate } from '@/lib/entry-time';
 import { recurringCandidates, type Charge } from '@/lib/recurring';
 import { productPrices } from '@/server/product-prices';
@@ -26,6 +27,20 @@ async function reportBooks(book: string, requested: string[], user: User) {
 }
 
 export const routes: Route[] = [
+  {
+    method: 'GET',
+    pattern: '/books/:book/reconciliation',
+    auth: 'user',
+    handler: async ({ params: { book }, query, user }) =>
+      NextResponse.json(await statements(book, user, query)),
+  },
+  {
+    method: 'POST',
+    pattern: '/books/:book/reconciliation',
+    auth: 'user',
+    handler: async ({ params: { book }, user, body }) =>
+      NextResponse.json(await changeStatement(book, user, body)),
+  },
   {
     method: 'GET',
     pattern: '/books/:book/recurring',

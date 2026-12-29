@@ -303,10 +303,17 @@
 .pad output {grid-column:1/-1;text-align:end;font:500 20px var(--font-number);overflow-wrap:anywhere;}
 .pad output strong {display:block;font-size:26px;color:var(--accent);padding-block:10px;}
 .pad button {font-size:18px;min-height:52px;}
-.pad button:last-child {grid-column:span 3;font-size:16px;}
+.pad button.apply {grid-column:span 3;font-size:16px;}
 .form .amount .mode {float:inline-end;min-height:32px;margin-top:-5px;padding:2px 8px;}
 .amount>div {clear:both;}
 .columns[data-compact] {grid-template-columns:minmax(0,1fr);}
 .columns[data-compact] .extras {display:none;}
 .columns[data-compact] .core {gap:10px;}
 .context {font-size:var(--text-sm);color:var(--muted);}
+
+.pad button.saveAmount {grid-column:1/-1; font-size:16px;}
+@media(max-width:730px){
+ :global(html[data-keyboard]) .actions {bottom:var(--keyboard-inset,0);padding-bottom:4px;}
+ .form :is(input,textarea) {scroll-margin-block:90px 160px;}
+ .form .actions button {min-height:46px;}
+}

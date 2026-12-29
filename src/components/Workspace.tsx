@@ -27,6 +27,7 @@ import { FamiliesPage } from './FamiliesPage';
 import { FormSelect } from './FormSelect';
 
 import { GlobalSearch } from './GlobalSearch';
+import { VoiceEntry } from './VoiceEntry';
 import { JobPanel, QueueSettings } from './JobPanel';
 import { useTheme } from './ThemeProvider';
 import { themes, validTheme } from '@/lib/themes';
@@ -92,7 +93,11 @@ import {
   Sparkles,
   FolderHeart,
 } from 'lucide-react';
-import { decodeBill, parseBill } from '@/lib/bill-import';
+import { api } from '@/lib/client-api';
+import { newId } from '@/lib/client-id';
+import { readStatementFile, type StatementInput } from '@/lib/bill-import';
+import { lazy, Suspense } from 'react';
+const ReconciliationCenter = lazy(() => import('@/features/reconcile/ReconciliationCenter'));
 import { useSavedDraft } from '@/hooks/useSavedDraft';
 import { SchedulesPanel, type Schedule } from './SchedulesPanel';
 
@@ -125,30 +130,7 @@ type Budget = { category: string; amount: number };
 
 const yuan = (n: number) =>
   new Intl.NumberFormat(getLocale(), { style: 'currency', currency: deployment().currency }).format(n / 100);
-const newId = () => {
-  const bytes = crypto.getRandomValues(new Uint8Array(16));
-  bytes[6] = (bytes[6] & 15) | 64;
-  bytes[8] = (bytes[8] & 63) | 128;
-  const h = Array.from(bytes, b => b.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
-};
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
-async function api(path: string, method = 'GET', body?: unknown) {
-  let r: Response;
-  try {
-    r = await fetch('/api/' + path, {
-      method,
-      headers: body ? { 'Content-Type': 'application/json' } : undefined,
-      body: body ? JSON.stringify(body) : undefined,
-    });
-  } catch {
-    // 浏览器只给出 “Failed to fetch”，换成用户能看懂的提示
-    throw new Error('网络连接失败，请重试。');
-  }
-  const data = await r.json();
-  if (!r.ok) throw new Error(data.error || '请求失败');
-  return data;
-}
 function fields(e: React.FormEvent<HTMLFormElement>) {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
@@ -263,7 +245,12 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   const setText = (value: string) => intake.setValue(old => ({ ...old, text: value }));
   const setHistory = (value: boolean) => intake.setValue(old => ({ ...old, history: value }));
   const setImages = photos.setValue;
+  const [statement, setStatement] = useState<{ book: string; data: StatementInput } | null>(null);
   const [entryMode, setEntryMode] = useState('ai');
+  useEffect(() => {
+    if (page === 'entry' && new URLSearchParams(location.search).get('mode') === 'manual')
+      setEntryMode('manual');
+  }, [page]);
   const [intakeOpen, setIntakeOpen] = useState(false);
   const [reviewFocus, setReviewFocus] = useState<{ id: string; key: number }>(),
     [incomingDrafts, setIncomingDrafts] = useState<{
@@ -594,26 +581,21 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   }
   async function importCSV(file?: File) {
     if (!file) return;
-    if (file.size > 5 * 1024 * 1024) throw new Error('账单文件不能超过5MB');
-    const key = book;
-    const decoded = decodeBill(await file.arrayBuffer());
-    const result = parseBill(decoded.text, availableAccounts, newId);
-    const reviewed = await api('books/' + book + '/review', 'POST', { entries: result.entries });
-    if (activeBook.current !== key) return;
-    setDrafts(old => appendDraftBatch(old, reviewed.entries));
-    setNotice(
-      tr('已读取{0}笔（{1}）；未支付或不计收支跳过{2}笔。无法确认的账户留空，请核对后保存。', [
-        result.entries.length,
-        decoded.encoding,
-        result.skipped,
-      ]) +
-        (result.warnings.length
-          ? '\n' +
-            result.warnings.slice(0, 15).join('；') +
-            (result.warnings.length > 15 ? tr('，另有{0}项需核对', [result.warnings.length - 15]) : '')
-          : ''),
-    );
+    const data = await readStatementFile(file, availableAccounts, newId);
+    if (activeBook.current !== book) return;
+    setStatement({ book, data });
+    switchPage('reconcile');
   }
+  useEffect(() => {
+    const receive = (event: Event) => {
+      const data = (event as CustomEvent<StatementInput>).detail;
+      setStatement({ book, data });
+      showChat(false);
+      switchPage('reconcile');
+    };
+    window.addEventListener('tallybear:reconcile', receive);
+    return () => window.removeEventListener('tallybear:reconcile', receive);
+  }, [book]);
 
   if (loading)
     return (
@@ -1096,7 +1078,9 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                 </section>
               ) : (
                 <>
-                  {!['chat', 'activities', 'home', 'insights', 'products'].includes(page) && (
+                  {!['chat', 'activities', 'home', 'insights', 'products', 'entries', 'reconcile'].includes(
+                    page,
+                  ) && (
                     <div className="page-heading">
                       <div>
                         <h1>{page === 'home' ? current?.name : tr(pageTitle(page))}</h1>
@@ -1396,6 +1380,31 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                       </div>
                     </Card>
                   )}
+                  {page === 'reconcile' && (
+                    <Suspense fallback={<p role="status">{tr('读取中…')}</p>}>
+                      <ReconciliationCenter
+                        key={book}
+                        book={book}
+                        books={books}
+                        canWrite={canWrite}
+                        accounts={availableAccounts}
+                        categories={categoryItems}
+                        initial={statement?.book === book ? statement.data : undefined}
+                        onStarted={() => setStatement(null)}
+                        onChanged={() => void refresh().catch(e => setError(e.message))}
+                        onAssistant={() => {
+                          setChatPrefill({
+                            id: newId(),
+                            text:
+                              locale === 'en'
+                                ? 'Please reconcile my attached payment screenshots against my records.'
+                                : '请读取我附上的支付账单截图，按流水号、订单号、时间和前后顺序智能核对漏记。',
+                          });
+                          router.push(pathForPage('chat'), { scroll: false });
+                        }}
+                      />
+                    </Suspense>
+                  )}
                   {(page === 'insights' || page === 'entries') && (
                     <SpendingAnalysis
                       userId={user.id}
@@ -1417,16 +1426,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                         setPlanTab('cost');
                         router.push(pathForPage('schedules'), { scroll: false });
                       }}
-                      onReconcile={() => {
-                        setChatPrefill({
-                          id: newId(),
-                          text:
-                            locale === 'en'
-                              ? 'Please reconcile my attached payment screenshots against my records.'
-                              : '请读取我附上的支付账单截图，按流水号、订单号、时间和前后顺序智能核对漏记。',
-                        });
-                        router.push(pathForPage('chat'), { scroll: false });
-                      }}
+                      onReconcile={() => switchPage('reconcile')}
                       onSelect={openEntry}
                     />
                   )}
@@ -1488,7 +1488,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                 <>
                                   <span>
                                     {tr('草稿尚未同步：')}
-                                    {[intake, photos, manual].find(d => d.error)?.error}
+                                    {tr([intake, photos, manual].find(d => d.error)?.error)}
                                   </span>
                                   <Button
                                     variant="ghost"
@@ -1501,12 +1501,41 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                   >
                                     {tr('重试保存')}
                                   </Button>
+                                  {[intake, photos, manual].some(d => d.conflict) && (
+                                    <Button
+                                      variant="ghost"
+                                      size="sm"
+                                      onClick={async () => {
+                                        if (
+                                          await confirmEntryAction(
+                                            tr('保留本机草稿？'),
+                                            tr('有冲突的云端草稿将替换为当前输入。'),
+                                          )
+                                        )
+                                          await Promise.all(
+                                            [intake, photos, manual]
+                                              .filter(d => d.conflict)
+                                              .map(d => d.overwrite()),
+                                          );
+                                      }}
+                                    >
+                                      {tr('保留本机版本')}
+                                    </Button>
+                                  )}
                                   <Button
                                     variant="ghost"
                                     size="sm"
-                                    onClick={() =>
-                                      Promise.all([intake.reload(), photos.reload(), manual.reload()])
-                                    }
+                                    onClick={async () => {
+                                      if (
+                                        await confirmEntryAction(
+                                          tr('读取云端草稿？'),
+                                          tr('未同步的本机输入会被云端草稿替换。'),
+                                        )
+                                      )
+                                        await Promise.all(
+                                          [intake, photos, manual].filter(d => d.error).map(d => d.reload()),
+                                        );
+                                    }}
                                   >
                                     {tr('用云端草稿替换当前输入')}
                                   </Button>
@@ -1609,6 +1638,13 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                     <div className={entryStyles.capture}>
                                       <TextArea
                                         rows={2}
+                                        onPaste={e => {
+                                          if (e.clipboardData.files.length) {
+                                            e.preventDefault();
+                                            const files = e.clipboardData.files;
+                                            void run(() => loadImages(files));
+                                          }
+                                        }}
                                         aria-label={tr('用一句话记账')}
                                         onKeyDown={e => {
                                           if (
@@ -1647,7 +1683,13 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                         )}
                                       </div>
                                     </div>
-                                    <small>{tr('自动分批识别 · 支持长截图')}</small>
+                                    <div className={entryStyles.row}>
+                                      <VoiceEntry
+                                        disabled={busy}
+                                        onText={v => setText([text, v].filter(Boolean).join('\n'))}
+                                      />
+                                      <small>{tr('自动分批识别 · 支持长截图')}</small>
+                                    </div>
                                     <div className={entryStyles.images}>
                                       {images.map((img, i) => (
                                         <figure key={i}>

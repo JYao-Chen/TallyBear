@@ -19,5 +19,21 @@
       "type": "image/png",
       "purpose": "any"
     }
+  ],
+  "id": "/",
+  "scope": "/",
+  "shortcuts": [
+    {
+      "name": "Manual entry",
+      "url": "/entry?mode=manual"
+    },
+    {
+      "name": "Reconcile",
+      "url": "/entries/reconcile"
+    },
+    {
+      "name": "Analysis",
+      "url": "/analysis"
+    }
   ]
 }

@@ -5,7 +5,8 @@ import { formatMoney } from '@/lib/deployment';
 import type { StatementReconciliation as Result, StatementRecord } from '@/lib/statement-reconciliation';
 import { PagedList } from './PagedList';
 import { useI18n } from './LanguageProvider';
-import { Segmented } from '@/ui';
+import { Button, Segmented } from '@/ui';
+import { newId } from '@/lib/client-id';
 import styles from './StatementReconciliation.module.css';
 
 function RecordLine({ item }: { item: StatementRecord }) {
@@ -25,7 +26,7 @@ function RecordLine({ item }: { item: StatementRecord }) {
     </div>
   );
 }
-function Comparison({ item }: { item: Result['ambiguous'][number] | Result['matched'][number] }) {
+export function Comparison({ item }: { item: Result['ambiguous'][number] | Result['matched'][number] }) {
   const { t: tr } = useI18n();
   const { statement, ledger } = item;
   const fields = [
@@ -105,6 +106,33 @@ export function StatementReconciliation({ result }: { result: Result }) {
         </div>
         <small>{tr(result.orientation === 'reversed' ? '已自动识别为倒序账单' : '按截图顺序完成对齐')}</small>
       </header>
+      {s.statement > 0 && (
+        <Button
+          variant="secondary"
+          onClick={() => {
+            const lines = [
+              ...result.matched.map(m => m.statement),
+              ...result.ambiguous.map(m => m.statement),
+              ...result.missing,
+            ].map(r => ({
+              ...r,
+              id: newId(),
+              accountId: r.accountId || '',
+              category: r.category || '',
+              payee: r.payee || '',
+              note: r.note || '',
+              source: tr('账单截图'),
+            }));
+            window.dispatchEvent(
+              new CustomEvent('tallybear:reconcile', {
+                detail: { id: newId(), source: tr('账单截图'), lines },
+              }),
+            );
+          }}
+        >
+          {tr('在对账中心继续处理')}
+        </Button>
+      )}
       <Segmented
         className={styles.tabs}
         tabs

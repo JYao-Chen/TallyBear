@@ -2,6 +2,7 @@ import {
   BookOpen,
   CalendarDays,
   ChartNoAxesCombined,
+  ScanSearch,
   Home,
   ListOrdered,
   NotebookPen,
@@ -18,6 +19,7 @@ import type { PageKey } from '@/lib/routes';
 export const pageIcons: Record<PageKey, typeof Home> = {
   home: Home,
   entries: ListOrdered,
+  reconcile: ScanSearch,
   entry: NotebookPen,
   insights: ChartNoAxesCombined,
   products: ShoppingBag,

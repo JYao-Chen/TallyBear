@@ -1,20 +1,21 @@
 'use client';
 import { useEffect, useRef, useState, type SetStateAction } from 'react';
+import { readPending, storePending, forgetPending } from '@/lib/draft-journal';
 type Session<T> = {
   key: string;
   value: T;
   version: number;
   restoreKey: number;
   ready: boolean;
-  reloading: boolean;
   dirty: boolean;
-  seq: number;
   saving: boolean;
   error: string;
-  disposed: boolean;
-  timer?: ReturnType<typeof setTimeout>;
-  pending?: Promise<void>;
-  flush: () => Promise<void>;
+  localId: string;
+  conflict: boolean;
+  remoteVersion?: number;
+  edit: (value: SetStateAction<T>) => void;
+  save: (replace?: boolean) => Promise<void>;
+  load: (mode: 'first' | 'reload' | 'sync') => Promise<void>;
 };
 export function useSavedDraft<T>(
   book: string,
@@ -31,152 +32,196 @@ export function useSavedDraft<T>(
       ref.current = null;
       return;
     }
+    const path = '/api/books/' + book + '/drafts';
+    let disposed = false,
+      loading = false,
+      seq = 0;
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let pending: Promise<void> | undefined;
     const s: Session<T> = {
       key,
       value: defaults.current,
       version: 0,
       restoreKey: 0,
       ready: false,
-      reloading: false,
       dirty: false,
-      seq: 0,
       saving: false,
       error: '',
-      disposed: false,
-      flush: async () => {},
+      localId: '',
+      conflict: false,
+      edit,
+      save,
+      load,
     };
     ref.current = s;
-    const notify = () => {
-      if (!s.disposed) render(n => n + 1);
-    };
-    s.flush = async () => {
-      if (s.pending) return s.pending;
-      if (!s.ready || !s.dirty) return;
-      s.pending = (async () => {
-        s.saving = true;
-        s.error = '';
+    function notify() {
+      if (!disposed) render(n => n + 1);
+    }
+    function checkpoint() {
+      s.localId = storePending(key, s.version, s.value);
+      if (!s.localId) s.error = '本机存储空间不足或不可用，离开前请完成同步';
+    }
+    function edit(value: SetStateAction<T>) {
+      if (!s.ready || disposed) return;
+      s.value = typeof value === 'function' ? (value as (old: T) => T)(s.value) : value;
+      seq++;
+      s.dirty = true;
+      checkpoint();
+      if (!navigator.onLine && s.localId) s.error = '已暂存在本机，联网后继续同步';
+      clearTimeout(timer);
+      if (!s.conflict) timer = setTimeout(() => void save(), 600);
+      notify();
+    }
+    async function save(replace = false) {
+      if (pending) return pending;
+      if (!s.ready || !s.dirty || (!replace && s.conflict)) return;
+      if (!navigator.onLine) {
+        if (s.localId) s.error = '已暂存在本机，联网后继续同步';
         notify();
+        return;
+      }
+      s.saving = true;
+      s.error = '';
+      notify();
+      pending = (async () => {
         try {
+          if (replace) {
+            if (s.remoteVersion === undefined) throw Error('请重新加载后再选择要保留的版本');
+            s.version = s.remoteVersion;
+            s.conflict = false;
+            s.remoteVersion = undefined;
+          }
           while (s.dirty) {
-            const seq = s.seq,
-              value = s.value;
-            const response = await fetch('/api/books/' + book + '/drafts', {
+            const sent = seq;
+            const response = await fetch(path, {
               method: 'PUT',
               headers: { 'Content-Type': 'application/json' },
-              body: JSON.stringify({ section, version: s.version, value }),
+              body: JSON.stringify({ section, version: s.version, value: s.value }),
             });
             const result = await response.json();
-            if (!response.ok) throw new Error(result.error || '草稿未保存，请重试');
+            if (!response.ok) {
+              if (response.status === 409) {
+                s.conflict = true;
+                const remote = await fetch(path + '?section=' + section);
+                if (remote.ok) s.remoteVersion = (await remote.json()).version;
+              }
+              throw Error(result.error || '草稿未保存，请重试');
+            }
             s.version = result.version;
-            if (seq === s.seq) s.dirty = false;
+            if (sent === seq) {
+              s.dirty = false;
+              forgetPending(key, s.localId);
+              s.localId = '';
+              broadcast?.postMessage({ key, version: s.version });
+            } else checkpoint();
           }
         } catch (e) {
-          s.error = e instanceof Error ? e.message : '草稿未保存';
+          s.error =
+            e instanceof TypeError && s.localId ? '已暂存在本机，联网后继续同步' : (e as Error).message;
         } finally {
           s.saving = false;
           notify();
         }
       })();
       try {
-        await s.pending;
+        await pending;
       } finally {
-        s.pending = undefined;
+        pending = undefined;
       }
-    };
-
-    async function load() {
-      try {
-        const response = await fetch('/api/books/' + book + '/drafts?section=' + section);
-        const result = await response.json();
-        if (!response.ok) throw new Error(result.error || '草稿读取失败');
-        if (s.disposed) return;
-        s.value = result.value ?? defaults.current;
-        s.version = result.version;
-        s.ready = true;
-      } catch (e) {
-        s.error = (e as Error).message;
-      }
-      notify();
     }
-    load();
-    notify();
+    async function load(mode: 'first' | 'reload' | 'sync') {
+      if (loading || s.saving || disposed || (mode === 'sync' && s.dirty)) return;
+      const at = seq;
+      loading = true;
+      try {
+        const r = await fetch(path + '?section=' + section);
+        const data = await r.json();
+        if (!r.ok) throw Error(data.error || '草稿读取失败');
+        if (disposed || at !== seq || s.saving) return;
+        if (mode === 'sync' && s.ready && data.version === s.version) return;
+        const local = mode === 'first' ? readPending<T>(key) : null;
+        s.version = data.version;
+        s.ready = true;
+        s.restoreKey++;
+        if (local) {
+          s.value = local.value;
+          s.localId = local.id;
+          s.dirty = true;
+          s.conflict = local.version !== data.version;
+          s.version = local.version;
+          if (s.conflict) s.remoteVersion = data.version;
+          s.error = s.conflict ? '本机草稿与云端版本不同，请选择保留的版本' : '';
+          if (!s.conflict) void save();
+        } else {
+          if (mode === 'reload') {
+            clearTimeout(timer);
+            forgetPending(key, s.localId);
+          }
+          s.value = data.value ?? defaults.current;
+          s.localId = '';
+          s.dirty = false;
+          s.error = '';
+          s.conflict = false;
+          s.remoteVersion = undefined;
+        }
+      } catch (e) {
+        if (mode !== 'sync') s.error = (e as Error).message;
+      } finally {
+        loading = false;
+        notify();
+      }
+    }
+    const broadcast =
+      typeof BroadcastChannel !== 'undefined' ? new BroadcastChannel('tallybear:drafts') : null;
+    if (broadcast)
+      broadcast.onmessage = e => {
+        if (e.data?.key === key && e.data.version > s.version && !s.dirty) void load('sync');
+      };
+    void load('first');
     const beforeUnload = (e: BeforeUnloadEvent) => {
-      if (s.dirty) {
-        s.flush();
+      if (s.dirty && !s.localId) {
         e.preventDefault();
         e.returnValue = '';
       }
     };
-    const hidden = () => {
-      if (document.visibilityState === 'hidden') s.flush();
-    };
     const online = () => {
-      if (!s.ready) load();
-      else s.flush();
+      if (!s.ready) void load('first');
+      else if (s.dirty) void save();
+      else void load('sync');
+    };
+    const visibility = () => {
+      if (document.hidden) void save();
+      else online();
     };
     window.addEventListener('beforeunload', beforeUnload);
-    document.addEventListener('visibilitychange', hidden);
+    document.addEventListener('visibilitychange', visibility);
     window.addEventListener('online', online);
     return () => {
-      clearTimeout(s.timer);
-      s.flush();
-      s.disposed = true;
+      clearTimeout(timer);
+      disposed = true;
+      void save(false).finally(() => broadcast?.close());
       window.removeEventListener('beforeunload', beforeUnload);
-      document.removeEventListener('visibilitychange', hidden);
+      document.removeEventListener('visibilitychange', visibility);
       window.removeEventListener('online', online);
     };
   }, [key, book, user, section]);
   const current = ref.current?.key === key ? ref.current : null;
-  function setValue(value: SetStateAction<T>) {
-    const s = ref.current;
-    if (!s || s.key !== key || !s.ready) return;
-    s.value = typeof value === 'function' ? (value as (old: T) => T)(s.value) : value;
-    s.dirty = true;
-    s.seq++;
-    render(n => n + 1);
-    clearTimeout(s.timer);
-    s.timer = setTimeout(() => s.flush(), 600);
-  }
-  async function reload() {
-    const s = ref.current;
-    if (!s || s.key !== key || s.saving || s.reloading) return;
-    clearTimeout(s.timer);
-    const wasReady = s.ready;
-    s.reloading = true;
-    s.ready = false;
-    render(n => n + 1);
-    try {
-      const r = await fetch('/api/books/' + book + '/drafts?section=' + section);
-      const data = await r.json();
-      if (!r.ok) throw new Error(data.error);
-      if (s.disposed) return;
-      s.value = data.value ?? defaults.current;
-      s.version = data.version;
-      s.restoreKey++;
-      s.ready = true;
-      s.dirty = false;
-      s.error = '';
-    } catch (e) {
-      s.ready = wasReady;
-      s.error = (e as Error).message;
-    } finally {
-      s.reloading = false;
-      if (!s.disposed) render(n => n + 1);
-    }
-  }
-
   return {
     restoreKey: current?.restoreKey || 0,
     value: current?.ready ? current.value : initial,
-    setValue,
+    setValue: (value: SetStateAction<T>) => {
+      if (ref.current?.key === key) ref.current.edit(value);
+    },
     ready: !!current?.ready,
     error: current?.error || '',
     saving: !!current?.saving,
     dirty: !!current?.dirty,
+    conflict: !!current?.conflict,
     flush: async () => {
-      await current?.flush();
-      if (current?.dirty) throw new Error(current.error || '草稿尚未保存，请重试');
+      await current?.save();
+      if (current?.dirty) throw Error(current.error || '草稿尚未保存，请重试');
     },
-    reload,
+    overwrite: () => current?.save(true),
+    reload: () => current?.load('reload'),
   };
 }
