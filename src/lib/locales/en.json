@@ -3541,5 +3541,10 @@
   "最高金额": "Maximum amount",
   "对账原图": "Statement images",
   "查看候选交易": "View candidate entry",
-  "查看对应交易": "View linked entry"
+  "查看对应交易": "View linked entry",
+  "净资产变化": "Net worth change",
+  "期初": "Opening",
+  "期末": "Closing",
+  "净值": "Net worth",
+  "本人钱包之间的转账与还款抵消，对净值无影响。": "Transfers and repayments between your wallets cancel out in net worth."
 }

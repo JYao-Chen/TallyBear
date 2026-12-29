@@ -159,3 +159,34 @@ test('信用卡消费和退款只改变负债；还款改变现金，净资产�
   assert.equal(later.summary.cashOpeningBalance, 95000);
   assert.equal(later.summary.openingBalance, 92000);
 });
+
+test('net worth bridge reconciles asset, debt and transfer movements independently of row order', () => {
+  const { summary } = summarizeWalletFunds(
+    [
+      event('repay', 'transfer', 500, { targetId: 'b', targetType: 'credit' }),
+      event('card', 'expense', 800, { sourceId: 'b' }),
+      event('before', 'expense', 700, { date: '2026-09-29', sourceId: 'b' }),
+      event('correction', 'adjustment', 100),
+      event('outside', 'transfer', 200, { targetId: 'c', contribution: true }),
+      event('cash', 'income', 500),
+    ],
+    [
+      { id: 'a', opening: 3000 },
+      { id: 'b', opening: 0, type: 'credit' },
+    ],
+    '2026-10-01',
+    '2026-10-31',
+  );
+  assert.equal(summary.openingDebts, 700);
+  assert.equal(summary.closingDebts, 1000);
+  assert.equal(summary.openingAssets, 3000);
+  assert.equal(summary.closingAssets, 2900);
+  assert.equal(summary.balanceChange, -400);
+  assert.equal(summary.closingAssets - summary.closingDebts, summary.closingBalance);
+  assert.equal(
+    Object.values(summary.effects).reduce((a, b) => a + b, 0),
+    summary.balanceChange,
+  );
+  assert.equal(summary.effects.transfer, 0);
+  assert.equal(summary.effects.contribution, -200);
+});

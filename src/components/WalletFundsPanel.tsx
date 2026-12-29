@@ -284,6 +284,56 @@ export function WalletFundsPanel({
               '期末现金 = 期初现金 + 现金净变化 + 现金校准。信用消费只增加欠款，还款才计现金流出；自有现金钱包互转抵消。',
             )}
           </p>
+          <details className={styles.worth}>
+            <summary>
+              {tr('净资产变化')} <Money value={s.balanceChange} tone="signed" />
+            </summary>
+            <div className={styles.worthGrid}>
+              <span></span>
+              <strong>{tr('期初')}</strong>
+              <strong>{tr('期末')}</strong>
+              {(
+                [
+                  [tr('资产'), s.openingAssets, s.closingAssets],
+                  [tr('负债'), s.openingDebts, s.closingDebts],
+                  [tr('净值'), s.openingBalance, s.closingBalance],
+                ] as const
+              ).map(([name, opening, closing]) => (
+                <div key={name}>
+                  <span>{name}</span>
+                  <Money value={opening} />
+                  <Money value={closing} />
+                </div>
+              ))}
+            </div>
+            <dl className={styles.fundsBreakdown}>
+              {Object.entries(s.effects).map(
+                ([key, value]) =>
+                  value !== 0 && (
+                    <div key={key}>
+                      <dt>
+                        {tr(
+                          (
+                            {
+                              income: '收入',
+                              expense: '消费支出',
+                              refund: '退款',
+                              transfer: '转账往来',
+                              contribution: '家庭缴款',
+                              adjustment: '余额校准',
+                            } as Record<string, string>
+                          )[key],
+                        )}
+                      </dt>
+                      <dd>
+                        <Money value={value} tone="signed" />
+                      </dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+            {s.internalTransfer > 0 && <p>{tr('本人钱包之间的转账与还款抵消，对净值无影响。')}</p>}
+          </details>
           <div className={styles.fundsCharts}>
             <FinanceChart
               valueLabel={tr('资金流出')}

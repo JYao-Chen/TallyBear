@@ -133,3 +133,10 @@
 .trend {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;}
 .trend [role='group'] {display:flex;flex-wrap:wrap;}
 .trend [role='group'] button {min-width:0;flex:1 1 auto;white-space:normal;}
+.worth{min-width:0;border-block:1px solid var(--line);padding:12px 0;}
+.worth summary{cursor:pointer;font-weight:600;}
+.worth summary span{margin-inline-start:8px;}
+.worthGrid{display:grid;grid-template-columns:auto repeat(2,minmax(0,1fr));gap:12px;text-align:right;font-size:var(--text-md);margin:16px 0;}
+.worthGrid>div{display:contents;}
+.worthGrid>div>span {white-space:normal;overflow-wrap:anywhere;}
+.worthGrid>div>span:first-child {text-align:left;}
