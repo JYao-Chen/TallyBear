@@ -6,7 +6,6 @@ import {
   analysisPanels,
   verifiedPanels,
   viewSchema,
-  type AnalysisPanel,
   type AnalysisView,
   type ViewSource,
 } from '@/lib/analysis-panels';
@@ -30,7 +29,6 @@ export type InteractiveProps = {
   saved?: AnalysisView;
   source?: ViewSource;
   streaming?: boolean;
-  onAsk?: import('@/lib/finance-query').AskChart;
   onSaved?: (id: string, view: AnalysisView) => void;
 };
 
@@ -54,14 +52,7 @@ export function queryPath(query: FinanceQuery, metric?: string, dimension?: stri
 }
 
 const prices = new Set(['item_amount', 'unit_price', 'quantity']);
-export function useExplorerState({
-  chart: original,
-  source,
-  saved,
-  onAsk,
-  onSaved,
-  streaming,
-}: InteractiveProps) {
+export function useExplorerState({ chart: original, source, saved, onSaved, streaming }: InteractiveProps) {
   const { t } = useI18n();
   const [view, replace] = useState<AnalysisView>(() => {
     const previous = viewSchema.safeParse(saved);
@@ -166,7 +157,6 @@ export function useExplorerState({
     original,
     source,
     streaming,
-    onAsk,
     chart,
     base,
     query,
@@ -177,7 +167,6 @@ export function useExplorerState({
     persist,
     message,
     panels,
-    available,
     resource,
     item,
     income,
@@ -188,15 +177,3 @@ export const ExplorerContext = createContext<ReturnType<typeof useExplorerState>
 export function useExplorer() {
   return useContext(ExplorerContext)!;
 }
-export const panelTitles: Record<AnalysisPanel, string> = {
-  table: '数据明细',
-  filters: '调整筛选条件',
-  summary: '金额汇总',
-  details: '查看交易',
-  trend: '趋势',
-  compare: '上期对比',
-  distribution: '分类分布',
-  product: '商品比较',
-  report: '收支回顾',
-  scenario: '支出模拟',
-};

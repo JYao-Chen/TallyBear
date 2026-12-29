@@ -44,19 +44,15 @@ export async function run({ page, go, shot, db, book, uid, lang }) {
     await shot('scope');
     await page.keyboard.press('Escape');
     await go('/analysis');
-    await button('追问这张图', 'Ask about this chart').click();
-    await page
-      .getByText(/已带入筛选条件|Filters attached/)
-      .first()
-      .waitFor();
-    assert.ok(
-      (
-        await page
-          .getByRole('textbox', { name: t('给财务助手发送消息', 'Send a message to the finance assistant') })
-          .inputValue()
-      ).length > 12,
+    await page.getByRole('figure').first().waitFor();
+    assert.equal(
+      await page
+        .getByRole('button', {
+          name: /查看数据与支出模拟|追问这张图|请助手分析这段时间|组合视图|Explore data & savings|Ask about this chart|Ask about this period|Choose panels/,
+        })
+        .count(),
+      0,
     );
-    await shot('follow-chart');
     assert.equal(
       (
         await db.query("select count(*) from ai_jobs where user_id=$1 and status in ('queued','running')", [

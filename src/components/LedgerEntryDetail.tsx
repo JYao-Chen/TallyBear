@@ -40,7 +40,6 @@ export function LedgerEntryDetail({
   onDelete,
   onEdit,
   onCopy,
-  onAsk,
   onRelated,
 }: {
   row: LedgerRow;
@@ -60,7 +59,6 @@ export function LedgerEntryDetail({
   onDelete: () => void;
   onEdit: () => void;
   onCopy?: () => void;
-  onAsk?: () => void;
   onRelated?: (id: string) => void;
 }) {
   const { t: tr } = useI18n(),
@@ -123,11 +121,6 @@ export function LedgerEntryDetail({
           <>
             {onRelated && <EntryTools book={book} id={row.id} onOpen={onRelated} canWrite={canWrite} />}
             <TransactionHistory book={book} id={row.id} />
-            {onAsk && (
-              <Button variant="ghost" onClick={onAsk}>
-                {tr('向助手询问这笔交易')}
-              </Button>
-            )}
             {row.kind === 'expense' && (
               <ExpenseClaimRecord
                 key={row.id}

@@ -1,36 +1,29 @@
 'use client';
 import { useState } from 'react';
-import { Save, SlidersHorizontal } from 'lucide-react';
-import { Button, CheckboxRow, Field, Input, Sheet } from '@/ui';
+import { Save } from 'lucide-react';
+import { Button, Field, Input } from '@/ui';
 import { amountToCents } from '@/server/model';
 import { useI18n } from '@/components/LanguageProvider';
 import { viewSchema } from '@/lib/analysis-panels';
-import { useExplorer, panelTitles } from './explorer';
+import { useExplorer } from './explorer';
 import s from '@/components/AnalysisExplorer.module.css';
 
 export function AnalysisTools() {
   const { t } = useI18n();
-  const [open, toggle] = useState(false);
-  const { available, panels, view, update, save, source, persist, message, resource, streaming } =
-    useExplorer();
+
+  const { panels, view, update, save, source, persist, message, resource, streaming } = useExplorer();
   return (
     <>
-      <div className={s.row}>
-        <Button variant="ghost" size="sm" onClick={() => toggle(true)}>
-          <SlidersHorizontal size={15} />
-          {t('组合视图')}
+      {source && !streaming && (
+        <Button
+          size="sm"
+          disabled={persist === 'saving' || resource.pending || !!resource.error}
+          onClick={save}
+        >
+          <Save size={14} />
+          {t(persist === 'saved' ? '已保存' : '保存当前视图')}
         </Button>
-        {source && !streaming && (
-          <Button
-            size="sm"
-            disabled={persist === 'saving' || resource.pending || !!resource.error}
-            onClick={save}
-          >
-            <Save size={14} />
-            {t(persist === 'saved' ? '已保存' : '保存当前视图')}
-          </Button>
-        )}
-      </div>
+      )}
       {message && <p role="alert">{t(message)}</p>}
       {resource.error && (
         <div role="alert" className={s.row}>
@@ -41,31 +34,6 @@ export function AnalysisTools() {
         </div>
       )}
       {resource.pending && <p role="status">{t('读取中…')}</p>}
-      {open && (
-        <Sheet
-          title={t('组合视图')}
-          open
-          onClose={() => toggle(false)}
-          footer={
-            <Button variant="primary" onClick={() => toggle(false)}>
-              {t('完成')}
-            </Button>
-          }
-        >
-          <div className={s.switches}>
-            {available.map(p => (
-              <CheckboxRow
-                key={p}
-                title={t(panelTitles[p])}
-                checked={panels.includes(p)}
-                onChange={e =>
-                  update({ panels: e.target.checked ? [...panels, p] : panels.filter(x => x !== p) })
-                }
-              />
-            ))}
-          </div>
-        </Sheet>
-      )}
       {view.range && !panels.includes('filters') && (
         <Button size="sm" onClick={() => update({ range: undefined })}>
           {t('恢复原始图表')}

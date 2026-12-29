@@ -1044,17 +1044,6 @@ try {
           const charts = page.getByRole('region', { name: t('分析图表') });
           await charts.evaluate(el => el.scrollIntoView({ block: 'start' }));
           await shot('charts');
-          const explore = charts.getByRole('button', { name: t('查看数据与支出模拟'), exact: true }).first();
-          await explore.click();
-          const scenario = charts.getByRole('region', { name: t('支出模拟') });
-          await scenario.getByRole('slider').fill('25');
-          await scenario.scrollIntoViewIfNeeded();
-          assert.ok((await scenario.innerText()).includes('25%'));
-          await shot('scenario');
-          await charts
-            .getByRole('button', { name: t('收起交互面板'), exact: true })
-            .first()
-            .click();
           const daily = charts.getByRole('figure', {
             name: lang === 'en' ? 'Daily net expenses' : '每日净支出',
           });

@@ -23,7 +23,6 @@ import {
 import { amountToCents } from '@/server/model';
 import { Button, Input, Money, Select } from '@/ui';
 import { FinanceChart } from './InteractiveFinanceChart';
-import { AskAboutChart } from '@/features/analysis/AskAboutChart';
 import { PagedList } from './PagedList';
 import { useI18n } from './LanguageProvider';
 import s from './AnalysisExplorer.module.css';
@@ -342,7 +341,6 @@ export default function AnalysisExplorer(props: InteractiveProps) {
           if (errors.length) setFailed(true);
         }}
       />
-      {!waiting && <AskAboutChart chart={chart} onAsk={props.onAsk} />}
     </ExplorerContext.Provider>
   );
 }
