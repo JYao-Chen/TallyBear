@@ -70,6 +70,7 @@ export function useExplorerState({
   const [persist, mark] = useState<'ready' | 'saving' | 'saved'>('ready');
   const [message, warn] = useState('');
   const [offset, page] = useState(0);
+  const [point, choose] = useState<Point | null>(null);
   const item = prices.has(original.metric ?? '');
   const income = original.metric === 'income' || !!original.dimension?.endsWith('_income');
   function update(change: Partial<AnalysisView>) {
@@ -172,6 +173,7 @@ export function useExplorerState({
     view,
     update,
     save,
+    drill: { point, choose },
     persist,
     message,
     panels,

@@ -1,4 +1,5 @@
 'use client';
+import { BearScene } from '@/ui/BearScene';
 import { Sparkles, Upload } from 'lucide-react';
 import { Button, TextArea } from '@/ui';
 import { ProfileLocation } from './ProfileLocation';
@@ -173,7 +174,7 @@ export function EntryCapture({
       {aiRunning && (
         <div className={entryStyles.progress} role="status">
           <div className={entryStyles.row}>
-            <Sparkles size={18} />
+            <BearScene scene="recognition" />
             <strong>{tr('正在处理')}</strong>
             <span className={entryStyles.muted}>
               {aiCharacters ? tr('已接收 {0} 字符', [aiCharacters]) : tr('等待模型响应')}

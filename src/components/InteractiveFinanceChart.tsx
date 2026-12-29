@@ -35,10 +35,15 @@ export function FinanceChart({
   valueLabel,
   levelSeries = false,
   onSelect,
+  drill,
 }: {
   chart: ChartArtifact;
   valueLabel?: string;
   levelSeries?: boolean;
+  drill?: {
+    point: { name: string; value: number } | null;
+    choose: (point: { name: string; value: number } | null) => void;
+  };
   onSelect?: (point: { name: string; value: number }) => void;
 }) {
   const { reduceMotion } = useTheme();
@@ -52,11 +57,13 @@ export function FinanceChart({
   const [sort, setSort] = useState<DetailSort>('date_desc');
   const { t, locale } = useI18n();
   const [type, setType] = useState<ChartArtifact['type']>(),
-    [point, setPoint] = useState<{ name: string; value: number } | null>(null),
+    [localPoint, chooseLocal] = useState<{ name: string; value: number } | null>(null),
     [result, setResult] = useState<any>(null),
     [error, setError] = useState(''),
     [offset, setOffset] = useState(0),
     [detail, setDetail] = useState<any>(null);
+  const point = drill ? drill.point : localPoint,
+    setPoint = drill ? drill.choose : chooseLocal;
   const money = (n: number) =>
     new Intl.NumberFormat(locale, { style: 'currency', currency: chart.unit || 'CNY' }).format(n);
   const canDrill = !!onSelect || (!!chart.dimension && !!chart.books?.length);
@@ -372,7 +379,11 @@ export function FinanceChart({
           open
           closeLabel={t('关闭弹窗')}
           title={detail ? detail.title || detail.payee || t('账单明细') : point.name}
-          onClose={() => setPoint(null)}
+          onClose={() => {
+            setPoint(null);
+            setOffset(0);
+            setDetail(null);
+          }}
         >
           {detail ? (
             <>

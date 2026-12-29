@@ -49,6 +49,7 @@ export function PriceHistory({
   const rows = unit === 'original' ? raw : perUnit(raw, unit);
   const summary = priceSummary(rows, basis);
   const missing = raw.filter(r => r.subtotal === null).length;
+  const unitsBought = rows.reduce((sum, r) => sum + (r.quantity ?? 0), 0);
   const total = raw.reduce((sum, r) => sum + (r.subtotal ?? 0), 0);
   const originalSize =
     unit === 'original' &&
@@ -105,6 +106,15 @@ export function PriceHistory({
         <div className={s.stats}>
           <Stat label={t(missing ? '已知累计小计' : '累计商品支出')}>
             <Price value={missing === raw.length ? null : total} />
+          </Stat>
+          <Stat label={t('已知购买数量')}>
+            {rows.some(r => r.quantity !== null) ? (
+              <>
+                {Number(unitsBought.toFixed(4))} {unit === 'original' ? t('份') : measure(unit)}
+              </>
+            ) : (
+              '—'
+            )}
           </Stat>
           <Stat label={t('最近已知单价')}>
             <Price value={summary.latest} />

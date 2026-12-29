@@ -29,7 +29,7 @@ import { useI18n } from './LanguageProvider';
 import s from './AnalysisExplorer.module.css';
 
 function BreakdownView() {
-  const { chart, view, update } = useExplorer();
+  const { chart, view, update, drill } = useExplorer();
   const { t, locale } = useI18n();
   const { search: q, order } = view;
   const rows = chart.data.filter(row => row.name.toLowerCase().includes(q.trim().toLowerCase()));
@@ -71,7 +71,12 @@ function BreakdownView() {
       {!rows.length && <p>{t('没有匹配结果')}</p>}
       <PagedList items={rows} pageSize={8} resetKey={q + '|' + order}>
         {row => (
-          <div className={s.row}>
+          <Button
+            className={s.entry}
+            variant="ghost"
+            disabled={!chart.books?.length || !chart.dimension}
+            onClick={() => drill.choose(row)}
+          >
             <span>{row.name || t('未命名')}</span>
             <strong>
               {chart.metric === 'quantity' ? (
@@ -80,7 +85,7 @@ function BreakdownView() {
                 <Money value={Math.round(row.value * 100)} />
               )}
             </strong>
-          </div>
+          </Button>
         )}
       </PagedList>
       <Button variant="ghost" size="sm" disabled={!rows.length} onClick={download}>
@@ -206,9 +211,9 @@ const Plot = defineComponent({
   description: 'Verified financial chart',
   props: z.object({}),
   component: function PlotView() {
-    const { chart, resource, view } = useExplorer();
+    const { chart, resource, view, drill } = useExplorer();
     return view.range && !resource.data ? null : (
-      <FinanceChart key={JSON.stringify(view.range)} chart={chart} />
+      <FinanceChart key={JSON.stringify(view.range)} chart={chart} drill={drill} />
     );
   },
 });

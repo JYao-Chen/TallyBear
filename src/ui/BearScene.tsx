@@ -18,7 +18,7 @@ export function BearScene({
   scene,
   day,
 }: {
-  scene: 'greeting' | 'duplicate' | 'month' | 'year';
+  scene: 'greeting' | 'duplicate' | 'month' | 'year' | 'recognition';
   day?: string;
 }) {
   const { theme, display } = useTheme();
@@ -35,10 +35,20 @@ export function BearScene({
           : month >= 9 && month <= 11
             ? Leaf
             : Snowflake;
-  const pose = { greeting: 'hello', duplicate: 'thinking', month: 'overalls', year: 'cheer' } as const;
-  const Icon = { greeting: Season, duplicate: ReceiptText, month: CalendarDays, year: ChartNoAxesCombined }[
-    scene
-  ];
+  const pose = {
+    greeting: 'hello',
+    duplicate: 'thinking',
+    recognition: 'peek',
+    month: 'overalls',
+    year: 'cheer',
+  } as const;
+  const Icon = {
+    greeting: Season,
+    duplicate: ReceiptText,
+    recognition: ReceiptText,
+    month: CalendarDays,
+    year: ChartNoAxesCombined,
+  }[scene];
   return (
     <span className={s.scene} data-scene={scene} aria-hidden="true">
       <Bear pose={pose[scene]} size={scene === 'greeting' ? 56 : 48} />

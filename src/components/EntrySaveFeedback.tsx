@@ -29,6 +29,7 @@ function FeedbackControls({ children }: Props) {
   };
   const saved = (undo?: () => Promise<void>) => {
     toast.show(t('已记一笔'), {
+      tone: 'saved',
       ms: 5000,
       action: undo
         ? {

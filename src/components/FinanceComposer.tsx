@@ -150,7 +150,11 @@ export function FinanceComposer({
             <div className={styles.composerPreviews}>
               {images.map((f, i) => (
                 <div className={styles.composerPreview} key={f.data}>
-                  <img src={f.data} alt={f.name} />
+                  <img
+                    loading="lazy"
+                    src={f.data.startsWith('/api/receipts/') ? f.data + '?preview=1' : f.data}
+                    alt={f.name}
+                  />
                   <Button
                     variant="primary"
                     type="button"

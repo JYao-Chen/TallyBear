@@ -1,6 +1,6 @@
 'use client';
 import s from './BudgetPanel.module.css';
-import { Button, Card, ConfirmDialog, EmptyState, Input, Money, Stat, Sheet } from '@/ui';
+import { Bear, Button, Card, ConfirmDialog, EmptyState, Input, Money, Stat, Sheet } from '@/ui';
 import { BudgetEstimate } from '@/features/planning/BudgetEstimate';
 import { budgetPace, shiftMonth } from '@/lib/period-insights';
 import { PagedList } from './PagedList';
@@ -235,6 +235,9 @@ export function BudgetPanel({
     <Card>
       <div className={s.panelTitle}>
         <h2>
+          {total > 0 && (
+            <Bear pose={used > total ? 'thinking' : used >= total * 0.8 ? 'quiet' : 'groceries'} size={36} />
+          )}
           {locale === 'en'
             ? new Intl.DateTimeFormat('en', { month: 'long', year: 'numeric', timeZone: 'UTC' }).format(
                 new Date(month + '-01T12:00:00Z'),

@@ -1,4 +1,6 @@
 'use client';
+import { searchPhrase } from '@/lib/search-phrase';
+import { recordingDate } from '@/lib/entry-time';
 import { useMask } from './ThemeProvider';
 import { FormSelect } from './FormSelect';
 import { MemoryCenter } from './MemoryCenter';
@@ -240,6 +242,14 @@ export function GlobalSearch({
     runSearch();
   }
   const set = (key: keyof typeof initial, value: string) => setFilter(f => ({ ...f, [key]: value }));
+  const parsed =
+    !selection && filter.field === 'all'
+      ? searchPhrase(
+          filter.q,
+          recordingDate(),
+          categories.map(c => c.name),
+        )
+      : null;
   const activeFilterCount =
     (scope !== 'all' ? 1 : 0) +
     (account !== 'all' ? 1 : 0) +
@@ -310,6 +320,28 @@ export function GlobalSearch({
                     {tr('搜索')}
                   </Button>
                 </div>
+                {parsed && (
+                  <Button
+                    className={s.phrase}
+                    type="button"
+                    onClick={() => {
+                      setFilter(old => ({ ...old, ...parsed }));
+                      setFiltersOpen(true);
+                    }}
+                  >
+                    {tr('按条件搜索')} ·{' '}
+                    {[
+                      parsed.from,
+                      parsed.to,
+                      parsed.min && '≥ ' + parsed.min,
+                      parsed.max && '≤ ' + parsed.max,
+                      parsed.category,
+                      parsed.q,
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
+                  </Button>
+                )}
                 <div className={s.toolbar}>
                   <Button
                     type="button"

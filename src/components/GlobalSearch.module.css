@@ -110,3 +110,5 @@
   flex-wrap: wrap;
   gap: var(--space-2);
 }
+
+.phrase.phrase{display:flex;white-space:normal;overflow-wrap:anywhere;padding:10px;font-size:var(--text-sm);background:var(--accent-soft);color:var(--accent);}

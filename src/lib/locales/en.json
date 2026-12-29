@@ -3555,5 +3555,8 @@
   "请重新登录": "Sign in again.",
   "服务器未返回可用数据，请重试": "The server response was unreadable. Try again.",
   "添加到主屏幕": "Add to Home Screen",
-  "在浏览器中打开分享菜单，选择“添加到主屏幕”，再点“添加”。": "Open the browser’s Share menu, select Add to Home Screen, then tap Add."
+  "在浏览器中打开分享菜单，选择“添加到主屏幕”，再点“添加”。": "Open the browser’s Share menu, select Add to Home Screen, then tap Add.",
+  "按条件搜索": "Search with filters",
+  "已知购买数量": "Recorded quantity",
+  "份": "packs"
 }
