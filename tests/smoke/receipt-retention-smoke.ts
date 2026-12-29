@@ -59,6 +59,14 @@ try {
   const keep = await upload(),
     discard = await upload(),
     active = await upload();
+  const peer = randomUUID();
+  await db.query("INSERT INTO users(id,username,name,password) VALUES($1,$2,'Peer','unused')", [
+    peer,
+    'receipt_' + peer,
+  ]);
+  await db.query("INSERT INTO members(book_id,user_id,role) VALUES($1,$2,'viewer')", [book, peer]);
+  await assert.rejects(resolveReceipt('/api/receipts/' + keep, book, peer));
+  assert.match(await resolveReceipt('/api/receipts/' + keep, book, uid), /^data:image\/webp;base64,/);
   await transaction(c => linkReceipts(c, book, uid, entry, [discard], false));
   assert.equal(
     (await db.query('SELECT 1 FROM transaction_receipts WHERE file_id=$1', [discard])).rowCount,
@@ -66,6 +74,10 @@ try {
   );
   await transaction(c => linkReceipts(c, book, uid, entry, [keep], true));
   await transaction(c => linkReceipts(c, book, uid, entry, [keep], false));
+  assert.match(await resolveReceipt('/api/receipts/' + keep, book, peer), /^data:image\/webp;base64,/);
+  await db.query('DELETE FROM members WHERE user_id=$1 AND book_id=$2', [peer, book]);
+  await assert.rejects(resolveReceipt('/api/receipts/' + keep, book, peer));
+  await db.query('DELETE FROM users WHERE id=$1', [peer]);
   assert.equal((await db.query('SELECT 1 FROM transaction_receipts WHERE file_id=$1', [keep])).rowCount, 1);
   assert.equal(
     (await db.query('SELECT temporary FROM receipt_files WHERE id=$1', [keep])).rows[0].temporary,
@@ -80,7 +92,7 @@ try {
   assert.ok(await stat(path.join(dir, keep)));
   assert.ok(await stat(path.join(dir, active)));
   await assert.rejects(stat(path.join(dir, discard)));
-  await assert.rejects(resolveReceipt('/api/receipts/' + discard, book));
+  await assert.rejects(resolveReceipt('/api/receipts/' + discard, book, uid));
   await db.query("UPDATE ai_jobs SET status='error' WHERE id=$1", [job]);
   await cleanupReceipts();
   await assert.rejects(stat(path.join(dir, active)));

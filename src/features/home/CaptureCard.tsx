@@ -24,15 +24,18 @@ export function CaptureCard({ disabled, onSay, onImages, onManual }: Props) {
     setText('');
   };
   return (
-    <Card tone="raised" className={s.capture}>
-      <div className={s.captureHead}>
-        <h2>{t('记一笔')}</h2>
-        <span className={s.or}>{t('说一句、传张图，或手动填写')}</span>
-      </div>
+    <Card className={s.capture}>
       <div className={s.say}>
         <TextArea
           aria-label={t('用一句话记账')}
           placeholder={t('例如：午饭 32 微信；昨天超市买菜 86.5')}
+          rows={1}
+          onPaste={e => {
+            if (e.clipboardData.files.length) {
+              e.preventDefault();
+              onImages(e.clipboardData.files);
+            }
+          }}
           value={text}
           disabled={disabled}
           onChange={e => setText(e.target.value)}

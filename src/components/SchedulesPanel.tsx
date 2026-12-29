@@ -10,6 +10,7 @@ import { useI18n } from './LanguageProvider';
 
 import { accountLabel, type AccountIdentity } from '@/lib/accounts';
 import { VisualSelect } from './VisualSelect';
+import type { RecurringCandidate } from '@/lib/recurring';
 import { useState } from 'react';
 import { ChevronRight, Plus, CalendarDays } from 'lucide-react';
 import { amountToCents } from '@/server/model';
@@ -28,6 +29,7 @@ export type Schedule = {
 };
 const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
 export function SchedulesPanel({
+  book,
   items,
   accounts,
   categories,
@@ -35,6 +37,7 @@ export function SchedulesPanel({
   onChange,
 }: {
   items: Schedule[];
+  book: string;
   accounts: (AccountIdentity & { id: string })[];
   categories: { name: string; icon?: string; archived: boolean }[];
   canWrite: boolean;
@@ -47,11 +50,28 @@ export function SchedulesPanel({
     [mode, setMode] = useState<'edit' | 'confirm' | null>(null),
     [busy, setBusy] = useState(false),
     [error, setError] = useState('');
+  const [candidates, setCandidates] = useState<RecurringCandidate[] | null>(null);
+  const [checking, setChecking] = useState(false);
+  const [seed, setSeed] = useState<RecurringCandidate | null>(null);
+  async function check() {
+    setChecking(true);
+    setError('');
+    try {
+      const r = await fetch('/api/books/' + book + '/recurring');
+      if (!r.ok) throw Error(tr('读取失败，点击重试'));
+      setCandidates(await r.json());
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setChecking(false);
+    }
+  }
   async function run(body: unknown) {
     setBusy(true);
     setError('');
     try {
       await onChange(body);
+      setCandidates(null);
       setMode(null);
     } catch (e) {
       setError((e as Error).message);
@@ -59,7 +79,8 @@ export function SchedulesPanel({
       setBusy(false);
     }
   }
-  function open(s: Schedule | null, view: 'edit' | 'confirm') {
+  function open(s: Schedule | null, view: 'edit' | 'confirm', suggestion: RecurringCandidate | null = null) {
+    setSeed(suggestion);
     setSelected(s);
     setFrequency(s?.frequency || 'monthly');
     setMode(view);
@@ -80,6 +101,38 @@ export function SchedulesPanel({
         )}
       </div>
 
+      {canWrite && (
+        <div className={styles.detect}>
+          <Button disabled={busy || checking} onClick={check}>
+            {tr(checking ? '正在查找…' : '查找每月重复扣款')}
+          </Button>
+          {candidates?.length === 0 && <p role="status">{tr('没有发现新的连续三个月扣款')}</p>}
+          {candidates && (
+            <PagedList items={candidates}>
+              {item => (
+                <article>
+                  <strong>{item.payee}</strong>
+                  {item.increase > 0 && (
+                    <span>
+                      {tr('最近一次增加')} <Money value={item.increase} />
+                    </span>
+                  )}
+                  <div>
+                    {item.history.map(r => (
+                      <span key={r.id}>
+                        {r.date} <Money value={r.amount} />
+                      </span>
+                    ))}
+                  </div>
+                  <Button size="sm" onClick={() => open(null, 'edit', item)}>
+                    {tr('检查并添加')}
+                  </Button>
+                </article>
+              )}
+            </PagedList>
+          )}
+        </div>
+      )}
       {error && !mode && <p className={shared.error}>{tr(error)}</p>}
       {!items.length && <EmptyState title={tr('还没有周期账单，先添加一项固定开销吧。')} />}
       {
@@ -260,7 +313,7 @@ export function SchedulesPanel({
                   <Input
                     {...control}
                     name="name"
-                    defaultValue={selected?.name}
+                    defaultValue={selected?.name ?? seed?.payee.slice(0, 80)}
                     maxLength={80}
                     required
                     placeholder={tr('例如：房租、视频会员')}
@@ -283,7 +336,7 @@ export function SchedulesPanel({
                       name="amount"
                       className={shared.numeric}
                       inputMode="decimal"
-                      defaultValue={selected ? selected.value.amount / 100 : ''}
+                      defaultValue={selected ? selected.value.amount / 100 : seed ? seed.amount / 100 : ''}
                       required
                     />
                   )}
@@ -320,7 +373,7 @@ export function SchedulesPanel({
                   <DateField
                     name="nextDate"
                     type="date"
-                    defaultValue={selected?.next_date || today()}
+                    defaultValue={selected?.next_date || seed?.next || today()}
                     required
                   />
                 </label>
@@ -328,7 +381,7 @@ export function SchedulesPanel({
                   {tr('资金账户')}
                   <VisualSelect
                     name="account"
-                    defaultValue={selected?.value.accountId}
+                    defaultValue={selected?.value.accountId ?? seed?.accountId}
                     label={tr('资金账户')}
                     options={accounts.map(a => ({
                       value: a.id,
@@ -342,7 +395,7 @@ export function SchedulesPanel({
                   {tr('分类')}
                   <VisualSelect
                     name="category"
-                    defaultValue={selected?.value.category}
+                    defaultValue={selected?.value.category ?? seed?.category}
                     label={tr('分类')}
                     options={categories
                       .filter(c => !c.archived)
@@ -357,7 +410,12 @@ export function SchedulesPanel({
 
               <Field label={tr('商家 / 交易对方')}>
                 {control => (
-                  <Input {...control} name="payee" defaultValue={selected?.value.payee} maxLength={120} />
+                  <Input
+                    {...control}
+                    name="payee"
+                    defaultValue={selected?.value.payee ?? seed?.payee}
+                    maxLength={120}
+                  />
                 )}
               </Field>
               <Field label={tr('备注')}>

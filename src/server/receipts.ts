@@ -92,7 +92,7 @@ export async function receiptRoute(req: Request, parts: string[], u: User) {
     const claim = new URL(req.url).searchParams.get('claim');
     const access = await db.query(
       `SELECT 1 WHERE
-  EXISTS(SELECT 1 FROM members m WHERE m.book_id=$3 AND m.user_id=$2 AND ($4::uuid=$2 OR EXISTS(SELECT 1 FROM transaction_receipts r JOIN transactions t ON t.id=r.transaction_id WHERE r.file_id=$1 AND t.book_id=$3)))
+  EXISTS(SELECT 1 FROM members m WHERE m.book_id=$3 AND m.user_id=$2 AND ($4::uuid=$2 OR EXISTS(SELECT 1 FROM transaction_receipts r JOIN transactions t ON t.id=r.transaction_id WHERE r.file_id=$1 AND t.book_id=$3 AND NOT t.deleted)))
   OR ($3::uuid IS NULL AND $4::uuid=$2)
   OR EXISTS(SELECT 1 FROM transaction_receipts r JOIN expense_claim_links l ON l.source_id=r.transaction_id AND l.active JOIN expense_claims ec ON ec.id=l.claim_id AND ec.status='accepted' JOIN transactions t ON t.id=l.target_id AND NOT t.deleted JOIN members m ON m.book_id=t.book_id AND m.user_id=$2 WHERE r.file_id=$1)
   OR EXISTS(SELECT 1 FROM transaction_receipts r JOIN expense_claims ec ON ec.source_id=r.transaction_id WHERE r.file_id=$1 AND ec.id=$5::uuid AND $2 IN(ec.sender_id,ec.recipient_id) AND ec.status IN ('pending','accepted') AND EXISTS(SELECT 1 FROM family_members a JOIN family_members b ON b.family_id=a.family_id WHERE a.user_id=ec.sender_id AND b.user_id=ec.recipient_id))`,
@@ -108,6 +108,14 @@ export async function receiptRoute(req: Request, parts: string[], u: User) {
     },
   });
 }
+// A queued job can outlive membership or an attachment link. Recheck
+// access when loading the bytes as well as at enqueue time.
+const readableInBook = `f.id=$1 AND f.book_id=$2 AND f.movement_id IS NULL
+  AND EXISTS(SELECT 1 FROM members WHERE book_id=$2 AND user_id=$3)
+  AND (f.user_id=$3 OR EXISTS(
+    SELECT 1 FROM transaction_receipts r JOIN transactions t ON t.id=r.transaction_id
+    WHERE r.file_id=f.id AND t.book_id=$2 AND NOT t.deleted
+  ))`;
 export async function linkReceipts(
   c: PoolClient,
   book: string,
@@ -119,10 +127,11 @@ export async function linkReceipts(
 ) {
   if (!retain) return;
   for (const id of new Set(ids)) {
-    const valid = await c.query(
-      'SELECT 1 FROM receipt_files f WHERE id=$1 AND book_id=$2 AND (user_id=$3 OR EXISTS(SELECT 1 FROM transaction_receipts WHERE file_id=f.id)) FOR UPDATE OF f',
-      [id, book, user],
-    );
+    const valid = await c.query(`SELECT 1 FROM receipt_files f WHERE ${readableInBook} FOR UPDATE OF f`, [
+      id,
+      book,
+      user,
+    ]);
     if (!valid.rowCount) throw new Failure('小票附件不存在或没有访问权限', 403);
     await c.query(
       'INSERT INTO transaction_receipts(transaction_id,file_id,purpose) VALUES($1,$2,$3) ON CONFLICT DO NOTHING',
@@ -131,10 +140,10 @@ export async function linkReceipts(
     await c.query('UPDATE receipt_files SET temporary=false WHERE id=$1', [id]);
   }
 }
-export async function resolveReceipt(s: string, book: string) {
+export async function resolveReceipt(s: string, book: string, user: string | undefined) {
   const id = receiptId(s);
   if (!id) return s;
-  const row = (await db.query('SELECT mime FROM receipt_files WHERE id=$1 AND book_id=$2', [id, book]))
+  const row = (await db.query(`SELECT f.mime FROM receipt_files f WHERE ${readableInBook}`, [id, book, user]))
     .rows[0];
   if (!row) throw new Failure('小票附件不存在', 404);
   return 'data:' + row.mime + ';base64,' + (await readReceiptFile(id)).toString('base64');
@@ -143,10 +152,7 @@ export async function authorizeImages(images: string[], book: string, user: stri
   for (const s of images) {
     const id = receiptId(s);
     if (!id) continue;
-    const r = await db.query(
-      'SELECT 1 FROM receipt_files f WHERE id=$1 AND book_id=$2 AND (user_id=$3 OR EXISTS(SELECT 1 FROM transaction_receipts WHERE file_id=f.id))',
-      [id, book, user],
-    );
+    const r = await db.query(`SELECT 1 FROM receipt_files f WHERE ${readableInBook}`, [id, book, user]);
     if (!r.rowCount) throw new Failure('无权使用这张小票', 403);
   }
 }

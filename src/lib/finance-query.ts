@@ -104,7 +104,11 @@ export function chartDetailParams(
   const income = chart.metric === 'income' || chart.dimension?.endsWith('income'),
     previous = p.get('kind') || 'all';
   p.set('kind', chartKind(previous, !!income));
-  chart.books?.forEach(b => p.append('book', b));
+  const selected = new Set(p.getAll('book'));
+  for (const b of chart.books || []) {
+    if (!selected.has(b)) p.append('book', b);
+    selected.add(b);
+  }
   if (chart.scope) p.set('scope', chart.scope);
   if (chart.metric) p.set('metric', chart.metric);
   const grouped: Record<string, string> = {

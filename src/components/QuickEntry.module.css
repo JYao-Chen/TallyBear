@@ -286,3 +286,27 @@
   field-sizing: content;
   min-height: var(--touch);
 }
+.form .amount {font-size:var(--text-sm);color:var(--muted);}
+.form .amount > div {margin-top:4px;padding:4px 0;}
+.form .amount input[inputmode='decimal'] {
+  border:0;
+  background:transparent;
+  font-size:clamp(30px,5vw,40px);
+  letter-spacing:-.02em;
+  padding:4px 6px;
+}
+.days {display:flex;align-items:end;gap:4px;flex-wrap:wrap;}
+.days button {flex:1 1 auto;padding:0 6px;}
+.days button[aria-pressed=true] {color:var(--accent);background:var(--accent-soft);border-color:var(--accent);}
+.form .repeat {justify-self:start;white-space:normal;text-align:start;overflow-wrap:anywhere;max-width:100%;padding:0 6px;}
+.pad {display:grid;gap:8px;grid-template-columns:repeat(4,minmax(0,1fr));}
+.pad output {grid-column:1/-1;text-align:end;font:500 20px var(--font-number);overflow-wrap:anywhere;}
+.pad output strong {display:block;font-size:26px;color:var(--accent);padding-block:10px;}
+.pad button {font-size:18px;min-height:52px;}
+.pad button:last-child {grid-column:span 3;font-size:16px;}
+.form .amount .mode {float:inline-end;min-height:32px;margin-top:-5px;padding:2px 8px;}
+.amount>div {clear:both;}
+.columns[data-compact] {grid-template-columns:minmax(0,1fr);}
+.columns[data-compact] .extras {display:none;}
+.columns[data-compact] .core {gap:10px;}
+.context {font-size:var(--text-sm);color:var(--muted);}

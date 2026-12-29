@@ -32,10 +32,12 @@ const palette = Array.from({ length: 8 }, (_, i) => `var(--chart-${i + 1})`);
 export function FinanceChart({
   chart,
   valueLabel,
+  levelSeries = false,
   onSelect,
 }: {
   chart: ChartArtifact;
   valueLabel?: string;
+  levelSeries?: boolean;
   onSelect?: (point: { name: string; value: number }) => void;
 }) {
   const openEntry = useEntryDetail();
@@ -131,17 +133,21 @@ export function FinanceChart({
   const color = (i: number) => seriesColor ?? palette[i % palette.length];
   const total = chart.data.reduce((n, d) => n + d.value, 0),
     negative = chart.data.some(d => d.value < 0),
-    noPie = negative || quantity || chart.metric === 'unit_price';
+    noPie = levelSeries || negative || quantity || chart.metric === 'unit_price';
   const dates = chart.dimension
     ? /^(daily|weekly|monthly)_/.test(chart.dimension)
     : chart.data.length > 0 && chart.data.every(d => /^\d{4}-\d{2}-\d{2}$/.test(d.name));
   const [byDate, setByDate] = useState(false);
-  const rows = chart.data.map((point, index) => ({ ...point, index })).filter(d => d.value !== 0);
-  const defaultType = dates
-    ? chart.data.length >= 7 && rows.length * 2 >= chart.data.length
-      ? 'line'
-      : 'bar'
-    : chart.type;
+  const rows = chart.data
+    .map((point, index) => ({ ...point, index }))
+    .filter(d => levelSeries || d.value !== 0);
+  const defaultType = levelSeries
+    ? chart.type
+    : dates
+      ? chart.data.length >= 7 && rows.length * 2 >= chart.data.length
+        ? 'line'
+        : 'bar'
+      : chart.type;
   const preferred = type ?? defaultType;
   rows.sort((a, b) => (dates && byDate ? a.name.localeCompare(b.name) : b.value - a.value));
   const actualType = preferred === 'pie' && noPie ? 'bar' : preferred;

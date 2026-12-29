@@ -1,4 +1,6 @@
 'use client';
+import { downloadReport } from '@/lib/download-report';
+import { SplitPreview } from './SplitPreview';
 import { FormSelect } from './FormSelect';
 import { participantAvatar } from '@/ui/participantAvatar';
 import {
@@ -814,7 +816,35 @@ export function FamilyOverview({ family, revision }: { family: string; revision:
   }, [family, from, to, revision]);
   const maximum = Math.max(1, ...(overview?.contributions.map(c => c.amount) || []));
   return (
-    <Card aria-label={tr('家庭总览')} title={tr('家庭总览')}>
+    <Card
+      aria-label={tr('家庭总览')}
+      title={tr('家庭总览')}
+      action={
+        overview && (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() =>
+              downloadReport('TallyBear-family-' + from + '-' + to, [
+                tr('家庭收支报告'),
+                from + ' – ' + to,
+                tr('期初余额') + ' ' + formatMoney(overview.openingBalance),
+                tr('期末余额') + ' ' + formatMoney(overview.closingBalance),
+                tr('本期结余') + ' ' + formatMoney(overview.surplus),
+                '',
+                tr('家庭缴款'),
+                ...overview.contributions.map(c => c.name + ' ' + formatMoney(c.amount)),
+                '',
+                tr('共同费用') + ' ' + formatMoney(overview.commonExpense),
+                ...overview.categories.map(c => tr(c.name) + ' ' + formatMoney(c.amount)),
+              ])
+            }
+          >
+            {tr('导出报告')}
+          </Button>
+        )
+      }
+    >
       <div className={s.period} role="group" aria-label={tr('统计周期')}>
         {['本月', '上月', '近 3 月'].map(p => (
           <ChipButton key={p} selected={period === p} onClick={() => setPeriod(p)}>
@@ -860,6 +890,7 @@ export function FamilyOverview({ family, revision }: { family: string; revision:
                 <h3>{tr('共同费用')}</h3>
                 <Money value={overview.commonExpense} className={s.expense} />
               </div>
+              <SplitPreview key={family + from + to} total={overview.commonExpense} />
               {overview.categories.length ? (
                 overview.categories.map(c => (
                   <div className={s.category} key={c.name}>

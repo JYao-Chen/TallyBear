@@ -284,3 +284,20 @@
   margin-inline-end: auto;
   font-size: var(--text-lg);
 }
+.collapse {position:absolute;right:8px;top:19px;background:transparent;border:0;color:var(--muted);width:36px;height:40px;display:grid;place-items:center;cursor:pointer;}
+.collapse:hover {color:var(--accent);background:var(--surface);}
+.sidebar[data-compact] {width:76px;padding-inline:10px;align-items:stretch;}
+.sidebar[data-compact] .collapse {position:static;align-self:center;}
+.sidebar[data-compact] :is(.brand,.assistant,.capture,.navLink)>span,.sidebar[data-compact] .account>span:nth-child(2),.sidebar[data-compact]>button[aria-expanded]>span:has(strong),.sidebar[data-compact]>button[aria-expanded]>svg:last-child {display:none;}
+.sidebar[data-compact] :is(.navLink,.account,.assistant,.capture),.sidebar[data-compact]>button[aria-expanded]{padding-inline:0;margin-inline:0;justify-content:center;}
+.menuList kbd{margin-inline-start:auto;font-size:12px;color:var(--muted);}
+.curtain {border:none;background:var(--paper);color:var(--ink);padding:20px;}
+.curtain::backdrop {background:var(--paper);}
+@media(max-width:730px){button.desktopAction{display:none;}}
+@media(max-width:730px){
+  .mobilePageTitle {grid-column:1;grid-row:1;}
+  .subnav {margin-bottom:12px;}
+  .subnav a {padding-inline:9px;}
+}
+.device {display:flex;gap:8px;justify-content:space-between;align-items:center;padding:12px 0;flex-wrap:wrap;border-bottom:1px solid var(--line);}
+.device small {display:block;margin-top:4px;font-size:var(--text-sm);color:var(--muted);}

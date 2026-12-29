@@ -19,6 +19,7 @@ import { routes as searchOptions } from './routes/search-options';
 import { routes as search } from './routes/search';
 import { routes as queueSettings } from './routes/queue-settings';
 import { routes as assistantActions } from './routes/assistant-actions';
+import { routes as categoryRules } from './routes/category-rules';
 import { routes as jobs } from './routes/jobs';
 import { routes as users } from './routes/users';
 import { routes as installments } from './routes/installments';
@@ -69,6 +70,7 @@ export const routes: Route<unknown, unknown>[] = [
   ...queueSettings,
   ...assistantActions,
   ...jobs,
+  ...categoryRules,
   ...users,
   ...installments,
   ...assets,

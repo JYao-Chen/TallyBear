@@ -8,7 +8,7 @@ import {
   matchReceiptWallet,
 } from '@/lib/receipt-origin';
 import { listAssets } from './accounts';
-import { withDeviceTime, transactionTimeInstructions } from '@/lib/entry-time';
+import { validEntryDate, withDeviceTime, transactionTimeInstructions } from '@/lib/entry-time';
 import { sceneInstructions, diningInstructions } from '@/lib/entry-scene';
 import { sanitizeProfileContext } from './personal-profile';
 import { applyPreferences } from './receipt-preferences';
@@ -51,11 +51,42 @@ const proposed = z.preprocess(
     status: z.enum(['paid', 'pending', 'closed', 'refund_pending', 'refunded', 'unknown']).default('unknown'),
   }),
 );
-export async function existingEntries(book: string | string[]) {
+export async function existingEntries(
+  book: string | string[],
+  entries: Pick<Comparable, 'kind' | 'date' | 'externalId' | 'orderId' | 'payee'>[],
+  statement = false,
+) {
+  if (!entries.length) return [];
+  const dates = [...new Set(entries.map(e => e.date).filter(validEntryDate))].sort();
+  const external = entries.map(e => e.externalId).filter(Boolean);
+  const orders = entries.map(e => e.orderId).filter(Boolean);
+  // A refund may refer to an older purchase without an order number.
+  const payees = statement
+    ? []
+    : entries.filter(e => e.kind === 'refund' && e.payee).map(e => e.payee.toLowerCase().replace(/\s/g, ''));
   return (
     await db.query(
-      `SELECT id,kind,amount::float8 AS amount,to_char(date,'YYYY-MM-DD') AS date,payee,account_id AS "accountId",external_id AS "externalId",order_id AS "orderId",platform,occurred_at AS "occurredAt",product,category,note,version FROM (SELECT DISTINCT ON (COALESCE(event_id,id)) * FROM transactions WHERE book_id=ANY($1::uuid[]) AND NOT deleted ORDER BY COALESCE(event_id,id),created_at,id) t ORDER BY date DESC`,
-      [Array.isArray(book) ? book : [book]],
+      `SELECT id,kind,amount::float8 AS amount,to_char(date,'YYYY-MM-DD') AS date,payee,
+        account_id AS "accountId",external_id AS "externalId",order_id AS "orderId",platform,
+        occurred_at AS "occurredAt",product,category,note,version
+       FROM (
+         SELECT DISTINCT ON (COALESCE(event_id,id)) *
+         FROM transactions WHERE book_id=ANY($1::uuid[]) AND NOT deleted
+           AND (date=ANY($2::date[]) OR external_id=ANY($3::text[]) OR (order_id<>'' AND order_id=ANY($4::text[]))
+             OR (cardinality($5::text[])>0 AND kind='expense' AND
+                 regexp_replace(lower(payee),'[[:space:]]','','g')=ANY($5::text[]))
+             OR date BETWEEN $6::date AND $7::date)
+         ORDER BY COALESCE(event_id,id),created_at,id
+       ) t ORDER BY date DESC, occurred_at DESC, created_at DESC, id`,
+      [
+        Array.isArray(book) ? book : [book],
+        dates,
+        external,
+        orders,
+        payees,
+        statement ? dates[0] : null,
+        statement ? dates.at(-1) : null,
+      ],
     )
   ).rows as Comparable[];
 }
@@ -102,7 +133,9 @@ async function extractReceipt(book: string, body: unknown, progress: ModelProgre
   const categoryOptions = (await listCategories(userId)).filter(c => !c.archived).map(c => c.name);
   const all: z.infer<typeof proposed>[] = [];
   const batches: { images: string[]; labels: string[]; originalIndex: number }[] = [];
-  for await (const prepared of receiptImageBatches(images, progress.signal, s => resolveReceipt(s, book)))
+  for await (const prepared of receiptImageBatches(images, progress.signal, s =>
+    resolveReceipt(s, book, userId),
+  ))
     batches.push(prepared);
   const recognized: z.infer<typeof proposed>[][] = new Array(batches.length);
   let nextBatch = 0;
@@ -205,7 +238,7 @@ For an explicitly installment purchase, include installment:{terms:number when k
           cached ||
           (await callModel(
             receiptAssemblyPrompt + JSON.stringify(parts),
-            await receiptOverview(images[original], progress.signal, s => resolveReceipt(s, book)),
+            await receiptOverview(images[original], progress.signal, s => resolveReceipt(s, book, userId)),
             { ...progress, onDelta: undefined, onReasoning: undefined },
           ));
         joined = assembleReceipt(parts, result, raw => proposed.parse(raw));
@@ -245,7 +278,7 @@ For an explicitly installment purchase, include installment:{terms:number when k
 }
 export async function review(book: string, body: unknown) {
   const b = z.object({ entries: z.array(proposed).max(1000) }).parse(body);
-  return { entries: reconcile(b.entries, await existingEntries(book)) };
+  return { entries: reconcile(b.entries, await existingEntries(book, b.entries)) };
 }
 
 export async function recognize(book: string, body: unknown, progress: ModelProgress = {}, userId?: string) {
@@ -330,7 +363,7 @@ export async function recognize(book: string, body: unknown, progress: ModelProg
             (english
               ? ` Prepared ${e.proposals.length} drafts; skipped ${e.ignored.length} unpaid, closed or pending-refund records.`
               : `。生成${e.proposals.length}笔草稿，未支付/关闭/退款未到账${e.ignored.length}笔未入账。`),
-          entries: reconcile(e.proposals, await existingEntries(book)),
+          entries: reconcile(e.proposals, await existingEntries(book, e.proposals)),
           ignored: e.ignored,
         },
       };

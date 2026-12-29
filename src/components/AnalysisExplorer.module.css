@@ -1,0 +1,13 @@
+.explorer,.breakdown,.scenario {display:grid;gap:12px;min-width:0;grid-template-columns:minmax(0,1fr);}
+.scenario,.breakdown {padding:14px;border:1px solid var(--line);border-radius:var(--radius-card);background:var(--surface);}
+.controls {display:grid;grid-template-columns:minmax(0,1fr) minmax(152px,48%);gap:8px;}
+.row {display:flex;align-items:baseline;justify-content:space-between;gap:6px 12px;flex-wrap:wrap;overflow-wrap:anywhere;font-size:var(--text-md);}
+.row strong {color:var(--accent);}
+.scenario label {display:grid;gap:4px;}
+.scenario input[type=range] {cursor:pointer;width:100%;accent-color:var(--accent);height:32px;}
+.explorable {min-width:0;}
+.explorable>button {margin-top:6px;}
+.breakdown {container-type:inline-size;}
+@container (max-width:300px){
+  .controls {grid-template-columns:minmax(0,1fr);}
+}

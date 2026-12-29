@@ -1,6 +1,6 @@
 'use client';
 import { FormSelect } from './FormSelect';
-import { Button, Card, Field, Input, Sheet, Money } from '@/ui';
+import { Button, Card, Field, Input, Sheet, Money, Segmented } from '@/ui';
 import styles from './WalletFundsPanel.module.css';
 import shared from './WorkspacePlans.module.css';
 import { WalletEntryActions } from './WalletEntryActions';
@@ -12,7 +12,7 @@ import { useI18n } from './LanguageProvider';
 import { FinanceChart } from './InteractiveFinanceChart';
 import { accountLabel, type AccountIdentity } from '@/lib/accounts';
 import { deployment } from '@/lib/deployment';
-import type { FundsData, FundRow } from '@/lib/wallet-funds';
+import { balanceHistory, type FundsData, type FundRow } from '@/lib/wallet-funds';
 export function WalletFundsPanel({
   from,
   to,
@@ -28,6 +28,7 @@ export function WalletFundsPanel({
   revision: unknown;
   onChanged?: () => void | Promise<void>;
 }) {
+  const [trend, setTrend] = useState<'flow' | 'cash' | 'balance'>('flow');
   const [entryRevision, setEntryRevision] = useState(0);
   const [choice, setAccount] = useState('all'),
     [accounts, setAccounts] = useState<
@@ -300,19 +301,42 @@ export function WalletFundsPanel({
                 ].filter(d => d.value > 0),
               }}
             />
-            <FinanceChart
-              onSelect={openDay}
-              valueLabel={tr('现金净变化')}
-              chart={{
-                id: 'wallet-net-flow',
-                title: tr('每日资金净变化'),
-                type: 'bar',
-                from,
-                to,
-                unit: deployment().currency,
-                data: data.daily.map(d => ({ name: d.date, value: (d.inflow - d.outflow) / 100 })),
-              }}
-            />
+            <div className={styles.trend}>
+              <Segmented
+                value={trend}
+                onChange={setTrend}
+                label={tr('钱包趋势')}
+                options={[
+                  { value: 'flow', label: tr('现金净变化') },
+                  { value: 'cash', label: tr('现金余额') },
+                  { value: 'balance', label: tr('账面净值') },
+                ]}
+              />
+              <FinanceChart
+                key={trend}
+                onSelect={openDay}
+                levelSeries={trend !== 'flow'}
+                valueLabel={tr(trend === 'flow' ? '现金净变化' : trend === 'cash' ? '现金余额' : '账面净值')}
+                chart={{
+                  id: 'wallet-' + trend,
+                  title: tr(
+                    trend === 'flow'
+                      ? '每日资金净变化'
+                      : trend === 'cash'
+                        ? '交易日末现金余额'
+                        : '交易日末账面净值',
+                  ),
+                  type: trend === 'flow' ? 'bar' : 'line',
+                  from,
+                  to,
+                  unit: deployment().currency,
+                  data:
+                    trend === 'flow'
+                      ? data.daily.map(d => ({ name: d.date, value: (d.inflow - d.outflow) / 100 }))
+                      : balanceHistory(data, trend === 'cash'),
+                }}
+              />
+            </div>
           </div>
           <div className={styles.fundsListHeading}>
             <h3>{tr('资金明细')}</h3>
@@ -344,6 +368,7 @@ export function WalletFundsPanel({
             ['in', '资金流入'],
             ['out', '资金流出'],
             ['transfer', '转账往来'],
+            ['contribution', '家庭缴款'],
             ['repayment', '信用账户还款'],
             ['internal', '自有钱包互转'],
             ['adjustment', '余额校准'],

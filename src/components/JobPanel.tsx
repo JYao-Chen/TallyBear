@@ -46,20 +46,37 @@ export function JobPanel({
     setJobs(await request('jobs'));
   }
   useEffect(() => {
-    let alive = true;
-    const load = () =>
-      request('jobs')
-        .then(j => {
-          if (alive) setJobs(j);
-        })
-        .catch(() => {});
-    load();
-    const t = setInterval(load, 2500);
+    let active = true,
+      loading = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      clearTimeout(timer);
+      if (!active || loading || document.hidden) return;
+      loading = true;
+      let running = false;
+      try {
+        const rows: Job[] = await request('jobs');
+        if (active) {
+          setJobs(rows);
+          running = rows.some(j => j.status === 'queued' || j.status === 'running');
+        }
+      } catch (e) {
+        if (active && open) setError((e as Error).message);
+      } finally {
+        loading = false;
+        if (active && !document.hidden) timer = setTimeout(load, open || running ? 2500 : 30000);
+      }
+    }
+    void load();
+    document.addEventListener('visibilitychange', load);
+    window.addEventListener('tallybear:job', load);
     return () => {
-      alive = false;
-      clearInterval(t);
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', load);
+      window.removeEventListener('tallybear:job', load);
     };
-  }, []);
+  }, [open]);
   async function openResult(id: string) {
     setError('');
     const job = await request('jobs/' + id);
@@ -76,8 +93,8 @@ export function JobPanel({
         className={styles.taskTrigger}
         aria-label={tr('后台任务{0}', [count ? tr('，{0}个处理中', [count]) : tr('暂无进行中的任务')])}
         onClick={() => {
+          setError('');
           setOpen(true);
-          refresh().catch(e => setError(e.message));
         }}
       >
         <ListTodo size={18} />

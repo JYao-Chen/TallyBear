@@ -42,7 +42,8 @@ export function fundRowsPage(rows: FundRow[], params: URLSearchParams) {
       (flow === 'all' ||
         (flow === 'in' && r.inflow > 0) ||
         (flow === 'out' && r.outflow > 0) ||
-        (flow === 'transfer' && r.kind === 'transfer' && !r.internal) ||
+        (flow === 'transfer' && r.kind === 'transfer' && !r.internal && !r.contribution) ||
+        (flow === 'contribution' && r.contribution) ||
         (flow === 'repayment' && r.repayment) ||
         (flow === 'internal' && r.internal && !r.repayment) ||
         (flow === 'adjustment' && r.kind === 'adjustment')),
@@ -97,7 +98,14 @@ export function summarizeWalletFunds(
   const rows: FundRow[] = [],
     daily = new Map<
       string,
-      { date: string; inflow: number; outflow: number; adjustment: number; delta: number }
+      {
+        date: string;
+        inflow: number;
+        outflow: number;
+        adjustment: number;
+        delta: number;
+        balanceDelta: number;
+      }
     >();
   for (const e of events) {
     const source = !!e.sourceId && owned.has(e.sourceId),
@@ -151,10 +159,18 @@ export function summarizeWalletFunds(
     } else summary[e.kind] += e.kind === 'expense' ? outflow : inflow;
     summary.inflow += inflow;
     summary.outflow += outflow;
-    const d = daily.get(e.date) || { date: e.date, inflow: 0, outflow: 0, adjustment: 0, delta: 0 };
+    const d = daily.get(e.date) || {
+      date: e.date,
+      inflow: 0,
+      outflow: 0,
+      adjustment: 0,
+      delta: 0,
+      balanceDelta: 0,
+    };
     d.inflow += inflow;
     d.outflow += outflow;
     d.delta += delta;
+    d.balanceDelta += balanceDelta;
     if (e.kind === 'adjustment') d.adjustment += delta;
     daily.set(e.date, d);
   }
@@ -168,4 +184,14 @@ export function summarizeWalletFunds(
     daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)),
     rows: rows.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)),
   };
+}
+
+// Reconstruct from unpaginated day totals. Cash and net assets differ on
+// credit purchases, repayments and credit-account corrections.
+export function balanceHistory(data: Pick<FundsData, 'daily' | 'summary'>, cash: boolean) {
+  let balance = cash ? data.summary.cashOpeningBalance : data.summary.openingBalance;
+  return data.daily.map(d => {
+    balance += cash ? d.delta : d.balanceDelta;
+    return { name: d.date, value: balance / 100 };
+  });
 }

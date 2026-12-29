@@ -28,6 +28,24 @@ import { type Route, methods, uuid } from '../handler';
 export const routes: Route[] = [
   {
     method: 'GET',
+    pattern: '/books/:book/history',
+    auth: 'user',
+    handler: async ({ params: { book }, query }) => {
+      const id = uuid.parse(query.get('id'));
+      return NextResponse.json(
+        (
+          await db.query(
+            `SELECT r.changed_at,r.previous,r.current_value
+      FROM transaction_revisions r JOIN transactions t ON t.id=r.transaction_id AND r.book_id=t.book_id
+      WHERE r.transaction_id=$1 AND r.book_id=$2 AND NOT t.deleted ORDER BY r.id DESC`,
+            [id, book],
+          )
+        ).rows,
+      );
+    },
+  },
+  {
+    method: 'GET',
     pattern: '/books/:book/transactions',
     auth: 'user',
     handler: async ({ user: u, query, params: { book } }) => {

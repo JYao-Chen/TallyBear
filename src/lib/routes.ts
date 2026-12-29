@@ -5,6 +5,7 @@ export const pagePaths = {
   entries: '/entries',
   entry: '/entry',
   insights: '/analysis',
+  products: '/analysis/products',
   budget: '/analysis/budget',
   activities: '/analysis/activities',
   accounts: '/wallets',
@@ -37,7 +38,7 @@ export function isPagePath(segments: string[] = []) {
 export const sections = [
   { key: 'home', label: '首页', pages: ['home', 'entry'] },
   { key: 'entries', label: '流水', pages: ['entries'] },
-  { key: 'insights', label: '分析', pages: ['insights', 'budget', 'activities'] },
+  { key: 'insights', label: '分析', pages: ['insights', 'products', 'budget', 'activities'] },
   { key: 'accounts', label: '钱包与计划', pages: ['accounts', 'schedules'] },
   { key: 'families', label: '家庭', pages: ['families'] },
 ] as const satisfies readonly { key: PageKey; label: string; pages: readonly PageKey[] }[];
@@ -47,6 +48,7 @@ export const subPages: Partial<Record<PageKey, readonly { key: PageKey; label: s
   (() => {
     const analysis = [
       { key: 'insights', label: '收支分析' },
+      { key: 'products', label: '商品价格' },
       { key: 'budget', label: '预算' },
       { key: 'activities', label: '活动' },
     ] as const;

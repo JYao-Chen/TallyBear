@@ -1,6 +1,9 @@
 'use client';
 import Link from 'next/link';
-import { LogOut } from 'lucide-react';
+import { useState } from 'react';
+import { Monitor } from 'lucide-react';
+import { SessionDevices } from './SessionDevices';
+import { LogOut, Moon, Sun } from 'lucide-react';
 import { useI18n } from '@/components/LanguageProvider';
 import { useTheme } from '@/components/ThemeProvider';
 import { Avatar } from '@/components/ManagementPages';
@@ -21,7 +24,8 @@ type Props = {
 /** Avatar menu: settings and help live here; on phones it also reaches the sections missing from the tab bar. */
 export function AccountMenu({ open, onClose, user, busy, onLogout }: Props) {
   const { t } = useI18n();
-  const { theme } = useTheme();
+  const [devices, showDevices] = useState(false);
+  const { theme, dark, setDark } = useTheme();
   const item = (key: PageKey, label: string) => {
     const Icon = pageIcons[key];
     return (
@@ -48,6 +52,15 @@ export function AccountMenu({ open, onClose, user, busy, onLogout }: Props) {
         </div>
         {item('profile', '个人资料与画像')}
         <div className={s.menuGroup}>{t('设置')}</div>
+        <button type="button" onClick={() => setDark(!dark)}>
+          {dark ? <Sun size={19} /> : <Moon size={19} />}
+          {t(dark ? '浅色模式' : '深色模式')}
+        </button>
+        <button type="button" onClick={() => showDevices(true)}>
+          <Monitor size={19} />
+          {t('登录设备')}
+        </button>
+        {devices && <SessionDevices onClose={() => showDevices(false)} />}
         {item('settings', '账本设置')}
         {item('books', '账本管理')}
         {user.admin && item('users', '用户管理')}

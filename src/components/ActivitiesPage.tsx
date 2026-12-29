@@ -1,4 +1,6 @@
 'use client';
+import { downloadReport } from '@/lib/download-report';
+import { SplitPreview } from './SplitPreview';
 import s from './ActivitiesPage.module.css';
 import { Button, Card, ConfirmDialog, EmptyState, Input, Money, Segmented, Sheet, TextArea } from '@/ui';
 import { DetailSortSelect } from './DetailSortSelect';
@@ -579,6 +581,39 @@ export function ActivitiesPage({
                 <small>{[activity.startsOn, activity.endsOn].filter(Boolean).join(' — ')}</small>
               </div>
               <div className={s.activityActions}>
+                {summary && (
+                  <>
+                    <SplitPreview key={activity.id} total={net} />
+                    <Button
+                      variant="ghost"
+                      size="sm"
+                      onClick={() =>
+                        downloadReport('TallyBear-activity', [
+                          activity.name,
+                          [activity.startsOn, activity.endsOn].filter(Boolean).join(' – '),
+                          tr('可见净支出') + ' ' + formatMoney(net),
+                          tr('收入') + ' ' + formatMoney(summary.totals.income),
+                          tr('活动预算') +
+                            ' ' +
+                            (activity.budget == null ? '—' : formatMoney(activity.budget)),
+                          '',
+                          tr('按分类'),
+                          ...summary.categories.map(
+                            r => (r.category || tr('其他')) + ' ' + formatMoney(r.amount),
+                          ),
+                          '',
+                          tr('按账本'),
+                          ...summary.books.map(r => (r.name || '—') + ' ' + formatMoney(r.amount)),
+                          '',
+                          tr('每日净支出'),
+                          ...summary.daily.map(r => r.date + ' ' + formatMoney(r.amount)),
+                        ])
+                      }
+                    >
+                      {tr('导出报告')}
+                    </Button>
+                  </>
+                )}
                 {!activity.archived && (
                   <Button onClick={() => onRecord(activity.id)}>
                     <NotebookPen size={17} />

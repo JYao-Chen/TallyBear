@@ -535,3 +535,15 @@ button.listRow[aria-current='true'] .listRowEnd {
   font-size: var(--text-xs);
   line-height: 1.35;
 }
+.sideSheet.sheet {
+  width:min(600px,100vw);
+  max-width:100vw;
+  height:100dvh;
+  max-height:100dvh;
+  margin:0 0 0 auto;
+  border-radius:0;
+}
+.sideSheet .sheetInner {height:100%;}
+.sideSheet .sheetBody {display:flex;flex-direction:column;padding:0 0 var(--safe-bottom);min-height:0;}
+.sideSheet::backdrop {background:#15111c38;}
+:global(html[data-mode='dark']) .sheet::backdrop {background:#0008;}

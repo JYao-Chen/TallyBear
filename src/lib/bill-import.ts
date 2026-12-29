@@ -1,3 +1,4 @@
+import { normalizeTransactionTime } from './entry-time';
 import { deployment } from './deployment';
 import type { AccountIdentity } from './accounts';
 import Papa from 'papaparse';
@@ -71,6 +72,7 @@ export function parseBill(text: string, accounts: (AccountIdentity & { id: strin
       id: newId(),
       kind: refunded ? 'refund' : direction === '收入' ? 'income' : 'expense',
       date,
+      occurredAt: date ? normalizeTransactionTime(time.slice(10).trim().replace(/^T/, '')) : '',
       amount,
       accountId: account?.id || '',
       payee: get(r, /^(交易对方|对方名称)$/).slice(0, 120),

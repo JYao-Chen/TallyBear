@@ -116,7 +116,7 @@ export function FinanceChat({
   onChanged?: () => Promise<unknown>;
   initialTarget?: { id: string; entity: string };
   onTargetOpened?: () => void;
-  initialPrompt?: { id: string; text: string; source?: 'help' };
+  initialPrompt?: { id: string; text: string; source?: 'help' | 'context' };
   onPromptOpened?: () => void;
   book: string;
   month: string;
@@ -155,6 +155,7 @@ export function FinanceChat({
       title: string;
       version?: number;
     } | null>(null);
+  const [libraryQuery, searchLibrary] = useState('');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [replyAction, setReplyAction] = useState<ChatAction | null>(null);
   const [history, setHistory] = useState<ActionLog[]>([]);
@@ -293,9 +294,11 @@ export function FinanceChat({
     setTab('chat');
     setText(tr(initialPrompt.text));
     setNotice(
-      initialPrompt.source === 'help'
-        ? tr('已带入说明主题，请补充问题后发送。')
-        : tr('请上传需要核对的支付账单截图，然后发送消息。'),
+      initialPrompt.source === 'context'
+        ? ''
+        : initialPrompt.source === 'help'
+          ? tr('已带入说明主题，请补充问题后发送。')
+          : tr('请上传需要核对的支付账单截图，然后发送消息。'),
     );
     onPromptOpened?.();
     requestAnimationFrame(() => bodyRef.current?.parentElement?.querySelector('textarea')?.focus());
@@ -414,6 +417,7 @@ export function FinanceChat({
       setReplyAction(null);
       setNotice('消息已保存，切换页面后助手仍会继续处理。');
       await refresh();
+      window.dispatchEvent(new Event('tallybear:job'));
       const response = await fetch(`/api/jobs/${savedBody.jobId || requestId}?stream=1`, {
         signal: controller.signal,
       });
@@ -521,6 +525,14 @@ export function FinanceChat({
   }
   const cardsByTurn = placeChatCards(turns),
     latestTurn = turns.at(-1);
+  const searchTerm = libraryQuery.trim().toLowerCase();
+  const matches = (tab === 'chat' ? list : reports).filter(
+    item =>
+      item.title.toLowerCase().includes(searchTerm) ||
+      ('content' in item &&
+        typeof item.content === 'string' &&
+        item.content.toLowerCase().includes(searchTerm)),
+  );
   const library = (
     <div className={styles.financeLibrary}>
       <div className={styles.panelTitle}>
@@ -563,6 +575,16 @@ export function FinanceChat({
           {tr('助手操作记录')}
         </Button>
       </div>
+      {tab !== 'actions' && (
+        <Input
+          type="search"
+          placeholder={tr('搜索对话或报告')}
+          aria-label={tr('搜索对话或报告')}
+          value={libraryQuery}
+          onChange={e => searchLibrary(e.target.value)}
+        />
+      )}
+      {tab !== 'actions' && !matches.length && searchTerm && <p>{tr('没有匹配结果')}</p>}
       <div className={styles.financeHistory}>
         {tab === 'actions' ? (
           history.length ? (
@@ -591,7 +613,7 @@ export function FinanceChat({
             <p>{tr('暂无操作记录')}</p>
           )
         ) : (
-          <PagedList<(typeof list)[number] | Report> items={tab === 'chat' ? list : reports} resetKey={tab}>
+          <PagedList<(typeof list)[number] | Report> items={matches} resetKey={tab + searchTerm}>
             {item => (
               <div className={styles.financeHistoryRow} key={item.id}>
                 <Button

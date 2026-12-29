@@ -14,6 +14,7 @@ import { ReportPeriodPicker } from './ReportPeriodPicker';
 import { WalletFundsPanel } from './WalletFundsPanel';
 import { TransactionList } from './TransactionList';
 
+import { CashForecast } from './CashForecast';
 import { accountTypes, accountLabel, type WalletOwnership, type AccountType } from '@/lib/accounts';
 import { AccountStatistics } from './AccountStatistics';
 import { VisualSelect, AccountIcon } from './VisualSelect';
@@ -122,7 +123,7 @@ export function AccountsPanel({
         a => a.id !== selected.id && !a.archived && (a.family_id || 'personal') === formScope,
       )
     : [];
-  const visible = allAccounts.filter(a => showArchived || !a.archived);
+  const visible = accounts.filter(a => showArchived || !a.archived);
   const total = accounts.reduce((n, a) => n + a.balance, 0);
   const assets = accounts.reduce((n, a) => n + Math.max(0, a.balance), 0);
   const groups = [
@@ -209,6 +210,7 @@ export function AccountsPanel({
                 )}
               </Card>
             )}
+            {!loading && !error && scope === 'personal' && <CashForecast revision={allAccounts} />}
             <Card className={shared.panel}>
               <div className={shared.heading}>
                 <h2>{tr('资金钱包')}</h2>
@@ -278,7 +280,7 @@ export function AccountsPanel({
               {!loading && !error && !visible.length && (
                 <EmptyState title={tr('还没有可用账户，添加或恢复一个账户即可开始记账。')} />
               )}
-              {allAccounts.some(a => a.archived) && (
+              {accounts.some(a => a.archived) && (
                 <Button variant="ghost" onClick={() => setShowArchived(s => !s)}>
                   {showArchived ? tr('隐藏已归档账户') : tr('查看已归档账户')}
                 </Button>

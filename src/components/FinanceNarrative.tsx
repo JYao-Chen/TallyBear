@@ -1,12 +1,11 @@
 'use client';
 import { chatVisibleText } from '@/lib/chat-visible-text';
 import { useI18n } from './LanguageProvider';
-import { shortChartLabel, chartAmount } from '@/lib/chart-labels';
 import { useEffect, useRef } from 'react';
 import type { ThinkingBlock } from '@/lib/thinking';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
-import { FinanceChart } from './InteractiveFinanceChart';
+import { ExplorableChart } from './ExplorableChart';
 import { StatementReconciliation } from './StatementReconciliation';
 export { FinanceChart } from './InteractiveFinanceChart';
 import type { ChartArtifact, AgentArtifact } from '@/server/finance-agent';
@@ -107,7 +106,7 @@ export function FinanceNarrative({
           chart = charts.find(c => c.id === id);
         if (chart) {
           used.add(chart.id);
-          return <FinanceChart key={i} chart={chart} />;
+          return <ExplorableChart key={i} chart={chart} />;
         }
         return (
           <ReactMarkdown
@@ -126,7 +125,7 @@ export function FinanceNarrative({
       {charts
         .filter(c => !used.has(c.id))
         .map(c => (
-          <FinanceChart key={c.id} chart={c} />
+          <ExplorableChart key={c.id} chart={c} />
         ))}
     </div>
   );

@@ -1,3 +1,4 @@
+import { analysisPanels, type AnalysisPanel } from '@/lib/analysis-panels';
 import { itemCategoryInstructions } from '@/lib/item-categories';
 import { operationCatalog, runOperation } from './assistant-operations';
 import { applyPersonalPreferences } from './personal-preferences';
@@ -41,6 +42,7 @@ import { reconcileStatement, type StatementReconciliation } from '@/lib/statemen
 import { Annotation, StateGraph, START, END } from '@langchain/langgraph';
 import { member, type User } from './access';
 export type ChartArtifact = {
+  panels?: AnalysisPanel[];
   valueLabel?: string;
   dimension?: string;
   books?: string[];
@@ -454,7 +456,10 @@ export const financeTools = [
       ...props,
       sort: { type: 'string', enum: [...detailSorts] },
       query: { type: 'string' },
-      flow: { type: 'string', enum: ['all', 'in', 'out', 'transfer', 'internal', 'adjustment'] },
+      flow: {
+        type: 'string',
+        enum: ['all', 'in', 'out', 'transfer', 'repayment', 'contribution', 'internal', 'adjustment'],
+      },
       offset: { type: 'integer' },
     },
     ['from', 'to'],
@@ -540,6 +545,13 @@ export const financeTools = [
       ...queryProps,
       type: { type: 'string', enum: ['bar', 'line', 'pie'] },
       dimension: { type: 'string', enum: [...financeDimensions] },
+      panels: {
+        type: 'array',
+        items: { type: 'string', enum: [...analysisPanels] },
+        maxItems: 2,
+        description:
+          'Optional interactive panels in display order. table: compare or filter points. scenario: simulate percentage cuts to a net expense, only for spending scenarios.',
+      },
       metric: { type: 'string', enum: ['net_expense', 'income', 'item_amount', 'unit_price', 'quantity'] },
       title: { type: 'string' },
     },
@@ -793,6 +805,7 @@ export async function executeFinanceTool(
       b.text,
       b.usePreviousImages ? ctx.previousImages || [] : ctx.images,
       ctx.signal,
+      ctx.user.id,
     );
   }
   if (name === 'form_options') {
@@ -970,7 +983,10 @@ export async function executeFinanceTool(
         },
         ctx.user.id,
       ),
-      reconciliation = reconcileStatement(result.entries as any[], (await existingEntries(books)) as any[]);
+      reconciliation = reconcileStatement(
+        result.entries as any[],
+        (await existingEntries(books, result.entries, true)) as any[],
+      );
     artifacts.reconciliation = reconciliation;
     artifacts.drafts.push(
       ...reconciliation.missing.map(item => ({
@@ -1127,7 +1143,9 @@ export async function executeFinanceTool(
       .object({
         sort: z.enum(detailSorts).default('date_desc'),
         query: z.string().optional(),
-        flow: z.enum(['all', 'in', 'out', 'transfer', 'internal', 'adjustment']).default('all'),
+        flow: z
+          .enum(['all', 'in', 'out', 'transfer', 'repayment', 'contribution', 'internal', 'adjustment'])
+          .default('all'),
         offset: z.number().int().min(0).default(0),
       })
       .parse(args);
@@ -1229,7 +1247,11 @@ export async function executeFinanceTool(
     };
   if (name === 'draw_chart') {
     const chartInput = z
-      .object({ type: z.enum(['bar', 'line', 'pie']), title: z.string().min(1).max(80) })
+      .object({
+        type: z.enum(['bar', 'line', 'pie']),
+        title: z.string().min(1).max(80),
+        panels: z.array(z.enum(analysisPanels)).max(2).optional(),
+      })
       .parse(raw);
     if (chartInput.type === 'pie' && ['unit_price', 'quantity'].includes(metric))
       throw new Error('单价和数量趋势请用柱状图或折线图');
@@ -1267,6 +1289,7 @@ export async function executeFinanceTool(
       ...(query.scope !== 'books' ? { scope: query.scope } : {}),
       id: randomUUID(),
       type: chartInput.type,
+      panels: chartInput.panels?.filter(p => p !== 'scenario' || metric === 'net_expense'),
       title: chartInput.title,
       ...p,
       unit: deployment().currency,

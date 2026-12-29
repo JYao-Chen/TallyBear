@@ -1,12 +1,13 @@
 'use client';
 import s from './BudgetPanel.module.css';
 import { Button, Card, ConfirmDialog, EmptyState, Input, Money, Stat, Sheet } from '@/ui';
+import { budgetPace, shiftMonth } from '@/lib/period-insights';
 import { PagedList } from './PagedList';
 import { formatMoney } from '@/lib/deployment';
 import { useI18n } from './LanguageProvider';
 import { CategoryIcons } from './VisualSelect';
 import { CategoryPicker } from './CategoryPicker';
-import { useContext, useEffect, useState } from 'react';
+import { useContext, useEffect, useState, useRef } from 'react';
 import { Plus, ChevronRight } from 'lucide-react';
 
 import { TransactionList } from './TransactionList';
@@ -159,6 +160,32 @@ export function BudgetPanel({
     [error, setError] = useState('');
   const [budgetCategory, setBudgetCategory] = useState('');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const amountField = useRef<HTMLInputElement>(null);
+  const [history, setHistory] = useState<LedgerReport | null>(null);
+  const [historyError, setHistoryError] = useState(false);
+  const [dailyTarget, setTarget] = useState('');
+  useEffect(() => {
+    if (!open) return;
+    const controller = new AbortController();
+    setHistory(null);
+    setHistoryError(false);
+    const params = new URLSearchParams({
+      from: shiftMonth(month, -3) + '-01',
+      to: monthRange(shiftMonth(month, -1)).to,
+      limit: '1',
+    });
+    fetch('/api/books/' + book + '/report?' + params, { signal: controller.signal })
+      .then(async response => {
+        if (!response.ok) throw Error();
+        const report = await response.json();
+        if (!controller.signal.aborted) setHistory(report);
+      })
+      .catch(() => {
+        if (!controller.signal.aborted) setHistoryError(true);
+      });
+    return () => controller.abort();
+  }, [open, book, month, revision]);
+  const priorTotal = history?.categories.find(c => c.name === budgetCategory)?.value;
   const budgetCategoryOptions = Array.from(
     new Set([...(editing ? [editing.category] : []), ...categories, ...spending.map(s => s.name)]),
   ).map(c => ({
@@ -174,6 +201,17 @@ export function BudgetPanel({
   );
   const total = budgets.reduce((sum, b) => sum + b.amount, 0);
   const used = budgets.reduce((sum, b) => sum + (spending.find(s => s.name === b.category)?.value ?? 0), 0);
+  const pace = budgetPace(month, today, total - used);
+  const elapsed = Number(range.to.slice(8)) - remainingDays + 1;
+  let target: number | null = pace?.daily ?? 0;
+  if (dailyTarget) {
+    try {
+      target = amountToCents(dailyTarget);
+      if (target > 100000000000) target = null;
+    } catch {
+      target = null;
+    }
+  }
   const outside = spending
     .filter(item => !budgets.some(b => b.category === item.name))
     .reduce((sum, item) => sum + Math.max(0, item.value), 0);
@@ -238,7 +276,44 @@ export function BudgetPanel({
             value={Math.max(0, Math.min(used, total))}
             style={{ accentColor: progressColor(used, total) }}
           />
-          {outside > 0.005 && (
+          {pace && (
+            <div className={s.pace}>
+              <div>
+                <span>{tr('剩余 {0} 天 · 日均可用', [pace.days])}</span>
+                <Money value={pace.daily} />
+              </div>
+              {today.startsWith(month) && (
+                <div>
+                  <span>{tr('本月时间进度')}</span>
+                  <strong>{Math.round((elapsed * 100) / Number(range.to.slice(8)))}%</strong>
+                </div>
+              )}
+              {total > 0 && used * 5 > total * 4 && (
+                <p role="status">{tr(used > total ? '已超过总预算' : '已使用超过八成预算')}</p>
+              )}
+              <details>
+                <summary>{tr('模拟月末预算')}</summary>
+                <label>
+                  {tr('从今天起每天再花')}
+                  <Input
+                    inputMode="decimal"
+                    placeholder={(pace.daily / 100).toFixed(2)}
+                    value={dailyTarget}
+                    onChange={e => setTarget(e.target.value)}
+                  />
+                </label>
+                {target === null ? (
+                  <p role="alert">{tr('请输入最多两位小数的非负金额')}</p>
+                ) : (
+                  <div aria-live="polite">
+                    <span>{tr('预计月末剩余')}</span>
+                    <Money value={total - used - pace.days * target} />
+                  </div>
+                )}
+              </details>
+            </div>
+          )}
+          {outside > 0 && (
             <small className={s.outside}>
               {tr('已用只计有预算的分类；其他分类本月另有支出')} {yuan(outside)}
             </small>
@@ -343,11 +418,25 @@ export function BudgetPanel({
               {tr('预算金额（元）')}
               <Input
                 name="amount"
+                ref={amountField}
                 inputMode="decimal"
                 defaultValue={editing ? editing.amount / 100 : ''}
                 required
               />
             </label>
+            {historyError && <p role="status">{tr('近三个月预算参考暂不可用')}</p>}
+            {priorTotal !== undefined && priorTotal > 0 && !history?.excludedCosts?.length && (
+              <Button
+                size="sm"
+                variant="ghost"
+                onClick={() => {
+                  if (amountField.current)
+                    amountField.current.value = (Math.round(priorTotal / 3) / 100).toFixed(2);
+                }}
+              >
+                {tr('填入前三个月月均净支出')} <Money value={Math.round(priorTotal / 3)} />
+              </Button>
+            )}
             <div className={s.sheetActions}>
               {editing && (
                 <Button

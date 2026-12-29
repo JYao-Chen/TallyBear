@@ -172,3 +172,17 @@
     display: none;
   }
 }
+.groupHead {
+  position: sticky;
+  top:0;
+  z-index:1;
+  background:var(--surface);
+  padding-block:8px;
+  flex-wrap:wrap;
+  row-gap:4px;
+}
+.groupTotals {flex-wrap:wrap;min-width:0;row-gap:4px;}
+:global(#analysis-records[data-dense]) .row {min-height:44px;padding-block:4px;}
+:global(#analysis-records[data-dense]) .icon {width:26px;height:26px;}
+:global(#analysis-records[data-dense]) .list {gap:6px;}
+:global(#analysis-records[data-dense]) .groupHead {padding-block:4px;}

@@ -2,12 +2,12 @@
 import s from './SpendingAnalysis.module.css';
 import { Button, CheckboxRow, IconButton, Money, Segmented, Sheet, Stat } from '@/ui';
 import { useEffect, useState } from 'react';
-import { BookOpen, ChevronDown, Info } from 'lucide-react';
+import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { useI18n } from './LanguageProvider';
 import { RecordsPanel, type AnalysisResult } from './RecordsPanel';
 import { WalletFundsPanel } from './WalletFundsPanel';
 import { ReportPeriodPicker } from './ReportPeriodPicker';
-import { FinanceChart } from './InteractiveFinanceChart';
+import { ExplorableChart } from './ExplorableChart';
 
 import { FormSelect } from './FormSelect';
 import { SymbolIcon } from './VisualSelect';
@@ -15,6 +15,7 @@ import type { ManagedBook } from './ManagementPages';
 import type { AccountIdentity } from '@/lib/accounts';
 import { monthRange, type LedgerRow } from '@/lib/ledger-types';
 import { financeQuerySchema } from '@/lib/finance-query';
+import { shiftMonth } from '@/lib/period-insights';
 import { deployment } from '@/lib/deployment';
 
 // Operate: one accounting question, one query, one set of totals and details.
@@ -24,6 +25,7 @@ import { deployment } from '@/lib/deployment';
 // Finish: desktop/mobile, Chinese/English, behavioral review and surface documentation.
 type Mode = 'book' | 'personal_expense' | 'funds';
 type Props = {
+  userId: string;
   book: string;
   books: ManagedBook[];
   month: string;
@@ -36,12 +38,14 @@ type Props = {
   onChanged: () => void;
   onReconcile: () => void;
   onPlans: () => void;
+  onAsk?: (text: string) => void;
   initialView?: 'overview' | 'entries';
 };
 export function SpendingAnalysis(props: Props) {
   const { locale, t: tr } = useI18n(),
     t = tr;
   const [bookBasis, setBookBasis] = useState<'period_expense' | 'cashflow'>('period_expense');
+  const [periodOpen, setPeriodOpen] = useState(false);
   const [explaining, setExplaining] = useState(false);
   const [mode, setMode] = useState<Mode>('book'),
     [range, setRange] = useState(() => monthRange(props.month));
@@ -89,6 +93,8 @@ export function SpendingAnalysis(props: Props) {
     income = r?.totals.income || 0;
   const money = (n: number) =>
     new Intl.NumberFormat(locale, { style: 'currency', currency: deployment().currency }).format(n / 100);
+  const applied = new URLSearchParams(result?.query);
+  const wallet = applied.get('account');
   const filters = result
     ? financeQuerySchema.parse({
         from: range.from,
@@ -96,9 +102,12 @@ export function SpendingAnalysis(props: Props) {
         bookIds: ids,
         scope: mode === 'personal_expense' ? mode : 'books',
         basis,
-        query: new URLSearchParams(result.query).get('q') || '',
-        categories: new URLSearchParams(result.query).getAll('category'),
-        kind: new URLSearchParams(result.query).get('kind') || 'all',
+        query: applied.get('q') || '',
+        categories: applied.getAll('category'),
+        kind: applied.get('kind') || 'all',
+        accountId: wallet && wallet !== 'all' ? wallet : undefined,
+        min: applied.has('min') ? Number(applied.get('min')) : undefined,
+        max: applied.has('max') ? Number(applied.get('max')) : undefined,
       })
     : undefined;
   const chartBase = {
@@ -158,11 +167,7 @@ export function SpendingAnalysis(props: Props) {
         [
           [tr('当期净支出'), expense, s.expense],
           [tr('收入'), income, s.income],
-          [
-            tr(mode === 'personal_expense' ? '收支结余（个人费用口径）' : '收支结余（账本口径）'),
-            income - expense,
-            '',
-          ],
+          [tr('结余'), income - expense, ''],
         ] as const
       ).map(([label, value, cls]) => (
         <Stat key={label} label={label}>
@@ -184,18 +189,37 @@ export function SpendingAnalysis(props: Props) {
       ]}
     />
   );
+  const month = range.from.slice(0, 7);
+  const fullMonth = monthRange(month);
+  const monthly = range.from === fullMonth.from && range.to === fullMonth.to;
+  function changeRange(value: typeof range) {
+    if (value.from === range.from && value.to === range.to) return;
+    setRange(value);
+    setResult(null);
+    setLoading(true);
+  }
   return (
     <div className={s.spendingAnalysis}>
       <div className={s.period}>
-        <ReportPeriodPicker
-          value={range}
-          onChange={value => {
-            if (value.from === range.from && value.to === range.to) return;
-            setRange(value);
-            setResult(null);
-            setLoading(true);
-          }}
-        />
+        <div className={s.monthNav}>
+          <IconButton label={tr('上个月')} onClick={() => changeRange(monthRange(shiftMonth(month, -1)))}>
+            <ChevronLeft size={17} />
+          </IconButton>
+          <Button
+            className={s.rangeButton}
+            variant="ghost"
+            onClick={() => setPeriodOpen(true)}
+            aria-label={tr('范围与口径')}
+          >
+            <span>
+              {monthly ? tr('{0} 年 {1} 月', month.split('-').map(Number)) : range.from + ' – ' + range.to}
+            </span>
+            <ChevronDown size={15} />
+          </Button>
+          <IconButton label={tr('下个月')} onClick={() => changeRange(monthRange(shiftMonth(month, 1)))}>
+            <ChevronRight size={17} />
+          </IconButton>
+        </div>
         {mode === 'funds' ? (
           <label>
             {tr(locale === 'en' ? 'Wallet owner' : '钱包归属')}
@@ -210,7 +234,6 @@ export function SpendingAnalysis(props: Props) {
           </label>
         ) : (
           <div className={s.analysisBookChoice}>
-            <span>{tr('统计账本')}</span>
             <Button type="button" variant="secondary" onClick={() => setChoosing(true)}>
               {singleBook?.icon && props.books.length > 1 ? (
                 <span aria-hidden="true">
@@ -231,26 +254,44 @@ export function SpendingAnalysis(props: Props) {
           </div>
         )}
 
-        <div className={s.basisControls}>
-          <Segmented
-            value={basis}
-            label={tr('统计时间口径')}
-            options={[
-              { value: 'period_expense', label: tr('按归属期'), disabled: mode === 'funds' },
-              { value: 'cashflow', label: tr('按付款日'), disabled: mode === 'personal_expense' },
-            ]}
-            onChange={next => {
-              if (next !== basis) {
-                setBookBasis(next);
-                setLoading(true);
-                setResult(null);
-              }
-            }}
-          />
-          <IconButton label={tr('统计口径说明')} onClick={() => setExplaining(true)}>
-            <Info size={18} />
-          </IconButton>
-        </div>
+        {mode === 'book' && basis === 'cashflow' && (
+          <Button size="sm" onClick={() => setPeriodOpen(true)}>
+            {tr('按付款日')}
+          </Button>
+        )}
+        <Sheet
+          open={periodOpen}
+          title={tr('范围与口径')}
+          onClose={() => setPeriodOpen(false)}
+          footer={
+            <Button variant="primary" onClick={() => setPeriodOpen(false)}>
+              {tr('完成选择')}
+            </Button>
+          }
+        >
+          <ReportPeriodPicker value={range} onChange={changeRange} />
+          <div className={s.basisControls}>
+            <Segmented
+              value={basis}
+              label={tr('统计时间口径')}
+              options={[
+                { value: 'period_expense', label: tr('按归属期'), disabled: mode === 'funds' },
+                { value: 'cashflow', label: tr('按付款日'), disabled: mode === 'personal_expense' },
+              ]}
+              onChange={next => {
+                if (next !== basis) {
+                  setBookBasis(next);
+                  setLoading(true);
+                  setResult(null);
+                }
+              }}
+            />
+            <IconButton label={tr('统计口径说明')} onClick={() => setExplaining(true)}>
+              <Info size={18} />
+            </IconButton>
+          </div>
+          <p>{description}</p>
+        </Sheet>
       </div>
       <Sheet open={explaining} title={tr('统计口径说明')} onClose={() => setExplaining(false)}>
         <h3>{tr('按归属期')}</h3>
@@ -304,20 +345,22 @@ export function SpendingAnalysis(props: Props) {
               <>
                 {!loading && r && (
                   <div className={s.analysisCharts} role="region" aria-label={tr('分析图表')}>
-                    <FinanceChart
+                    <ExplorableChart
                       chart={{
                         ...chartBase,
                         id: 'analysis-categories',
+                        metric: 'net_expense',
                         title: tr(locale === 'en' ? 'Expense categories' : '费用分类'),
                         dimension: 'category',
                         type: r.categories.some(c => c.value < 0) ? 'bar' : 'pie',
                         data: r.categories.map(c => ({ name: c.name, value: c.value / 100 })),
                       }}
                     />
-                    <FinanceChart
+                    <ExplorableChart
                       chart={{
                         ...chartBase,
                         id: 'analysis-daily',
+                        metric: 'net_expense',
                         title: tr(locale === 'en' ? 'Daily net expenses' : '每日净支出'),
                         dimension: 'daily_expense',
                         type: 'bar',
@@ -325,7 +368,7 @@ export function SpendingAnalysis(props: Props) {
                       }}
                     />
                     {income !== 0 && (
-                      <FinanceChart
+                      <ExplorableChart
                         chart={{
                           ...chartBase,
                           id: 'analysis-income',
@@ -336,6 +379,51 @@ export function SpendingAnalysis(props: Props) {
                           data: r.daily.map(d => ({ name: d.date, value: d.income / 100 })),
                         }}
                       />
+                    )}
+                    {props.onAsk && (
+                      <Button
+                        variant="ghost"
+                        onClick={() =>
+                          props.onAsk?.(
+                            tr(
+                              '请分析 {0} 至 {1} 的净支出变化，{2}，范围为 {3}。{4}列出贡献最大的分类和原始交易。',
+                              [
+                                range.from,
+                                range.to,
+                                tr(basis === 'cashflow' ? '按付款日' : '按归属期'),
+                                mode === 'personal_expense'
+                                  ? tr('我的费用')
+                                  : ids.map(id => props.books.find(b => b.id === id)?.name).join('、'),
+                                [
+                                  filters?.query && tr('关键词 {0}', [filters.query]),
+                                  filters?.categories.length &&
+                                    tr('分类 {0}', [filters.categories.join('、')]),
+                                  filters?.min !== undefined && tr('最低金额 {0}', [money(filters.min)]),
+                                  filters?.max !== undefined && tr('最高金额 {0}', [money(filters.max)]),
+                                  filters?.kind !== 'all' &&
+                                    filters?.kind &&
+                                    tr('交易类型 {0}', [
+                                      tr(
+                                        (
+                                          {
+                                            income: '收入',
+                                            expense: '支出',
+                                            refund: '退款',
+                                            transfer: '转账',
+                                          } as Record<string, string>
+                                        )[filters.kind] || filters.kind,
+                                      ),
+                                    ]),
+                                ]
+                                  .filter(Boolean)
+                                  .join(' · ') + ' ',
+                              ],
+                            ),
+                          )
+                        }
+                      >
+                        {tr('请助手分析这段时间')}
+                      </Button>
                     )}
                   </div>
                 )}

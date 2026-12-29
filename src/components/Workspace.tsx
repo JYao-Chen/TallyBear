@@ -1,4 +1,7 @@
 'use client';
+import { HomeSettings, useHomeSettings } from '@/features/home/HomeSettings';
+import { CashForecast } from './CashForecast';
+import { advancePeriod } from '@/lib/period';
 import { HomeTaskCenter } from './HomeTaskCenter';
 import { SectionTabs } from './SectionTabs';
 import { EntryDetailContext } from './EntryDetailContext';
@@ -12,6 +15,7 @@ import { DiscussionInbox } from './DiscussionInbox';
 import { FamilyMovementDetails } from './FamilyMovementDetails';
 import { HomeFamilyInbox } from './HomeFamilyInbox';
 import { FamilyFinanceEntry } from './FamilyFinanceEntry';
+import { ProductPrices } from './ProductPrices';
 import { SpendingAnalysis } from './SpendingAnalysis';
 import { deviceDateTime } from '@/lib/entry-time';
 import { InstallmentsPanel, InstallmentReminder } from './InstallmentsPanel';
@@ -56,6 +60,7 @@ import {
   subPages,
   type PageKey,
 } from '@/lib/routes';
+import { WorkspaceTools } from '@/features/shell/WorkspaceTools';
 import { Sidebar } from '@/features/shell/Sidebar';
 import { MobileTabBar } from '@/features/shell/MobileTabBar';
 import { AccountMenu } from '@/features/shell/AccountMenu';
@@ -91,9 +96,10 @@ import { decodeBill, parseBill } from '@/lib/bill-import';
 import { useSavedDraft } from '@/hooks/useSavedDraft';
 import { SchedulesPanel, type Schedule } from './SchedulesPanel';
 
-import type { DetailSort } from '@/lib/detail-sort';
+import { SpendingTrend } from '@/features/home/SpendingTrend';
 import { TransactionList } from './TransactionList';
 import { monthRange, type LedgerReport, type LedgerRow as Row } from '@/lib/ledger-types';
+import { CategoryRules } from './CategoryRules';
 import { CategoryPanel, type Category } from './CategoryPanel';
 import { TemplatesPanel, type Template } from './TemplatesPanel';
 import { AccountsPanel, type Account } from './AccountsPanel';
@@ -109,13 +115,13 @@ import settingsStyles from './ManagementPages.module.css';
 import detailStyles from './LedgerEntryDetail.module.css';
 import { appendDraftBatch } from '@/lib/draft-batch';
 import { askAssistant } from '@/lib/assistant-client';
-import { DraftReview, type Draft as Entry, type Original } from './DraftReview';
+import { DraftCenter } from './DraftCenter';
+import { DraftReview, type Draft as Entry } from './DraftReview';
 import { amountToCents } from '@/server/model';
 type User = ManagedUser;
 type Book = ManagedBook;
 
 type Budget = { category: string; amount: number };
-type Member = User & { role: string };
 
 const yuan = (n: number) =>
   new Intl.NumberFormat(getLocale(), { style: 'currency', currency: deployment().currency }).format(n / 100);
@@ -207,12 +213,18 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   } | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [searchTarget, setSearchTarget] = useState<{ book: string; row: Row; edit?: boolean } | null>(null);
-  const [chatPrefill, setChatPrefill] = useState<{ id: string; text: string; source?: 'help' } | null>(null);
+  const home = useHomeSettings(user?.id);
+  const [draftCenter, showDraftCenter] = useState(false);
+  const [sideChat, showChat] = useState(false);
+  const [chatPrefill, setChatPrefill] = useState<{
+    id: string;
+    text: string;
+    source?: 'help' | 'context';
+  } | null>(null);
   const [aiProgress, setAIProgress] = useState(''),
     [aiCharacters, setAICharacters] = useState(0),
     [aiRunning, setAIRunning] = useState(false);
   const aiAbort = useRef<AbortController | null>(null);
-  const [statisticsRange] = useState(() => monthRange(today().slice(0, 7)));
   useEffect(() => {
     if (searchNavigation?.entity === 'cost_project') {
       setCostTarget(searchNavigation.id);
@@ -220,9 +232,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
       setSearchNavigation(null);
     }
   }, [searchNavigation]);
-  // Home shows the latest entries; sorting and other periods live on /entries.
-  const homeSort: DetailSort = 'date_desc';
-  const [periodReport, setPeriodReport] = useState<LedgerReport | null>(null);
   const [monthlyReport, setMonthlyReport] = useState<LedgerReport | null>(null),
     [revision, setRevision] = useState(0);
   const [dataLoading, setDataLoading] = useState(false);
@@ -234,9 +243,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   const [homeActivityChoice, setHomeActivityChoice] = useState('');
   const launchActivity = useRef<string | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]),
-    [rows, setRows] = useState<Row[]>([]),
-    [budgets, setBudgets] = useState<Budget[]>([]),
-    [members, setMembers] = useState<Member[]>([]);
+    [budgets, setBudgets] = useState<Budget[]>([]);
   const intent = 'record';
   const [profileContext, setProfileContext] = useState<ProfileContext>();
   const intake = useSavedDraft(book, user?.id || '', 'intake', {
@@ -314,7 +321,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   const [scheduleItems, setScheduleItems] = useState<Schedule[]>([]);
   const [categoryItems, setCategoryItems] = useState<Category[]>([]),
     [templateItems, setTemplateItems] = useState<Template[]>([]);
-  const [originals, setOriginals] = useState<Original[]>([]);
   const [editing, setEditing] = useState<Row | null>(null);
   const [undo, setUndo] = useState<{ id: string; version: number } | null>(null);
   const availableAccounts = accounts.filter(a => !a.archived && a.usable !== false);
@@ -324,45 +330,47 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   activeBook.current = book;
   const activeView = useRef(book + '|' + month);
   activeView.current = book + '|' + month;
+  const latestRefresh = useRef(0);
   async function refresh(bookId = book, blocking = false) {
     if (!bookId) return;
     const key = bookId + '|' + month;
+    if (activeView.current !== key) return;
+    const sequence = ++latestRefresh.current;
     if (blocking) setDataLoading(true);
     try {
-      const [a, t, b, m, o, c, templates, schedules, activityList] = await Promise.all([
+      const [a, t, b, c, templates, schedules, activityList] = await Promise.all([
         api(`books/${bookId}/accounts`),
-        api('books/' + bookId + '/report?' + new URLSearchParams({ ...monthRange(month), limit: '6' })),
+        api(
+          'books/' +
+            bookId +
+            '/report?' +
+            new URLSearchParams({ ...monthRange(month), sort: 'date_desc', limit: '8' }),
+        ),
         api(`books/${bookId}/budgets?month=${month}`),
-        api(`books/${bookId}/members`),
-        api(`books/${bookId}/refund-options`),
         api(`books/${bookId}/categories`),
         api(`books/${bookId}/templates`),
         api(`books/${bookId}/schedules`),
         api('activities'),
       ]);
-      if (activeView.current !== key) return;
+      if (activeView.current !== key || sequence !== latestRefresh.current) return;
       setAccounts(a);
-      setRows(t.rows);
       setMonthlyReport(t);
       setRevision(n => n + 1);
       setBudgets(b);
-      setMembers(m);
-      setOriginals(o);
       setCategoryItems(c);
       setTemplateItems(templates);
       setScheduleItems(schedules);
       setActivities(activityList);
     } finally {
-      if (blocking && activeView.current === key) setDataLoading(false);
+      if (activeView.current === key && sequence === latestRefresh.current) setDataLoading(false);
     }
   }
   async function init() {
     const u = await api('me');
     setUser(u);
     setTheme(validTheme(u.theme));
-    const [b, a] = await Promise.all([api('books'), api('activities')]);
+    const b = await api('books');
     setBooks(b);
-    setActivities(a);
     setBook(old => (b.some((x: Book) => x.id === old) ? old : b[0]?.id || ''));
   }
   useEffect(() => {
@@ -384,12 +392,14 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     aiAbort.current?.abort();
     setSelected(null);
     setMonthlyReport(null);
-    setRows([]);
     setAccounts([]);
     setBudgets([]);
-    setMembers([]);
     setUndo(null);
     setEditing(null);
+    setCategoryItems([]);
+    setTemplateItems([]);
+    setScheduleItems([]);
+    setActivities([]);
     refresh(book, true).catch(e => setError(e.message));
   }, [book, month]);
   useEffect(() => {
@@ -483,11 +493,22 @@ export default function Workspace({ children }: { children?: ReactNode }) {
       setBusy(false);
     }
   }
+  function openDraftCenter() {
+    void run(async () => {
+      await Promise.all([intake.flush(), manual.flush(), photos.flush()]);
+      showDraftCenter(true);
+    });
+  }
+  function askAbout(text: string) {
+    setChatPrefill({ id: newId(), text, source: 'context' });
+    showChat(true);
+  }
   function switchPage(p: string) {
     setPage(p);
   }
   // Navigation by link, history or code: start each page at the top with no stale messages.
   useEffect(() => {
+    showChat(false);
     window.scrollTo({ top: 0, behavior: 'instant' });
     setError('');
     setNotice('');
@@ -512,29 +533,9 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     setEntryMode('manual');
     switchPage('entry');
   }
-  useEffect(() => {
-    if (!book || page !== 'home') return;
-    const controller = new AbortController();
-    setPeriodReport(null);
-    fetch(
-      '/api/books/' +
-        book +
-        '/report?' +
-        new URLSearchParams({ ...statisticsRange, sort: homeSort, limit: '6' }),
-      { signal: controller.signal },
-    )
-      .then(async r => {
-        const value = await r.json();
-        if (!r.ok) throw Error(value.error);
-        if (!controller.signal.aborted) setPeriodReport(value);
-      })
-      .catch(e => {
-        if (!controller.signal.aborted) setError(e.message);
-      });
-    return () => controller.abort();
-  }, [page, book, statisticsRange, revision]);
-  const visibleReport = page === 'home' ? periodReport : monthlyReport;
-  const spending = visibleReport?.categories || [];
+  const spending = monthlyReport?.categories || [];
+  const weekEnd = advancePeriod(today(), 'day', 6);
+  const due = scheduleItems.filter(s => !s.paused && s.next_date <= weekEnd);
   const chosenHomeActivity =
     activities.find(a => a.id === homeActivityChoice && !a.archived)?.id ||
     activities.find(a => !a.archived)?.id ||
@@ -574,9 +575,10 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     if (removedImages.size) setImages(old => old.filter(i => !removedImages.has(i.data)));
     await Promise.all([intake.flush(), photos.flush()]);
   }
-  async function saveDrafts() {
-    const result = await api(`books/${book}/transactions`, 'POST', { entries: drafts });
-    await finishSavedDrafts(drafts);
+  async function saveDrafts(selected = drafts) {
+    const result = await api(`books/${book}/transactions`, 'POST', { entries: selected });
+    if (activeBook.current !== book) return;
+    await finishSavedDrafts(selected);
     await refresh();
     setNotice(tr('已入账{0}笔，补充{1}笔，跳过{2}笔。', [result.added, result.merged || 0, result.skipped]));
   }
@@ -694,11 +696,12 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   }
   const detailBook = books.find(b => b.id === (selected?.book_id || book));
   const list = (limit = 6) =>
-    periodReport?.rows.length ? (
+    monthlyReport?.rows.length ? (
       <TransactionList
-        rows={periodReport.rows.slice(0, limit)}
+        rows={monthlyReport.rows.slice(0, limit)}
+        daily={monthlyReport.daily}
         shared={current?.kind === 'shared'}
-        grouped={homeSort.startsWith('date')}
+        grouped
         onSelect={openEntry}
       />
     ) : (
@@ -707,6 +710,32 @@ export default function Workspace({ children }: { children?: ReactNode }) {
         <p>{tr('所选日期内还没有记录。')}</p>
       </div>
     );
+  const chat =
+    page === 'chat' || sideChat ? (
+      <FinanceChat
+        onNavigate={target => {
+          showChat(false);
+          if (target in pagePaths || target === 'records')
+            router.push(pathForPage(target), { scroll: false });
+        }}
+        books={books}
+        onChanged={async () => {
+          await init();
+          await refresh();
+        }}
+        initialTarget={page === 'chat' ? searchNavigation || undefined : undefined}
+        onTargetOpened={() => setSearchNavigation(null)}
+        initialPrompt={chatPrefill || undefined}
+        onPromptOpened={() => setChatPrefill(null)}
+        book={book}
+        month={month}
+        canWrite={books.some(b => b.role !== 'viewer')}
+        onDrafts={incoming => {
+          showChat(false);
+          openDrafts(incoming);
+        }}
+      />
+    ) : null;
   return (
     <CategoryIcons.Provider value={categoryItems}>
       <EntryDetailContext.Provider value={openEntry}>
@@ -723,7 +752,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                 setMenuOpen(false);
                 setUser(null);
                 setBooks([]);
-                setRows([]);
                 setBook('');
               })
             }
@@ -841,11 +869,44 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                   setNotice('已删除，可撤销。');
                 })
               }
+              onAsk={
+                page === 'chat' || sideChat
+                  ? undefined
+                  : () => {
+                      const name = books.find(b => b.id === (selected.book_id || book))?.name || '';
+                      setSelected(null);
+                      askAbout(
+                        tr('请在账本「{0}」核对 {1} 的交易 {2}，解释分类和金额，并列出可核对的依据。', [
+                          name,
+                          selected.date,
+                          selected.id,
+                        ]),
+                      );
+                    }
+              }
               onCopy={() => {
                 openDrafts([copyEntryDraft(selected, today(), newId)], selected.book_id || book);
                 setSelected(null);
               }}
               onEdit={() => openEntry(selected, { edit: true })}
+            />
+          )}
+          {sideChat && page !== 'chat' && (
+            <Sheet side open title={tr('侧边助手')} onClose={() => showChat(false)}>
+              {chat}
+            </Sheet>
+          )}
+          {draftCenter && (
+            <DraftCenter
+              onClose={() => showDraftCenter(false)}
+              onOpen={(target, mode) => {
+                setBook(target);
+                setEditing(null);
+                setEntryMode(mode);
+                setIntakeOpen(false);
+                switchPage('entry');
+                showDraftCenter(false);
+              }}
             />
           )}
           <Sidebar
@@ -874,6 +935,17 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                 <strong>{tr(pageTitle(page))}</strong>
               </div>
               <div className="header-tools">
+                <WorkspaceTools
+                  onDrafts={openDraftCenter}
+                  page={page}
+                  canWrite={canWrite && !!book}
+                  onNavigate={switchPage}
+                  onManual={() => {
+                    setEntryMode('manual');
+                    switchPage('entry');
+                  }}
+                  onAssistant={() => showChat(true)}
+                />
                 <GlobalSearch
                   book={book}
                   books={books}
@@ -1016,13 +1088,15 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                   </form>
                 </section>
               ) : dataLoading ? (
-                <section className="panel empty">
-                  <Bear name="thinking" />
-                  <p>{tr('正在读取账本…')}</p>
+                <section aria-busy="true" role="status" className={homeStyles.loading}>
+                  <span>{tr('正在读取账本…')}</span>
+                  <div />
+                  <div />
+                  <div />
                 </section>
               ) : (
                 <>
-                  {!['chat', 'activities', 'home'].includes(page) && (
+                  {!['chat', 'activities', 'home', 'insights', 'products'].includes(page) && (
                     <div className="page-heading">
                       <div>
                         <h1>{page === 'home' ? current?.name : tr(pageTitle(page))}</h1>
@@ -1038,7 +1112,11 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                             onChange={value => setMonth(value)}
                           />
                         )}{' '}
-                        {page === 'entry' && <Bear name="overalls" size={52} />}{' '}
+                        {page === 'entry' && (
+                          <Button variant="ghost" onClick={openDraftCenter}>
+                            {tr('草稿中心')}
+                          </Button>
+                        )}{' '}
                         {canWrite && page !== 'entry' && (
                           <Button
                             variant="primary"
@@ -1051,6 +1129,24 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                         )}
                       </div>
                     </div>
+                  )}
+                  {page === 'products' && (
+                    <ProductPrices
+                      key={book}
+                      book={book}
+                      month={month}
+                      revision={revision}
+                      onOpen={id =>
+                        void run(async () => {
+                          const records: Row[] = await api(
+                            'books/' + book + '/transactions?' + new URLSearchParams({ id }),
+                          );
+                          const item = records.find(row => row.id === id);
+                          if (!item) throw Error(tr('记录不存在或已删除'));
+                          if (activeBook.current === book) setSelected(item);
+                        })
+                      }
+                    />
                   )}
                   {page === 'activities' && (
                     <ActivitiesPage
@@ -1088,9 +1184,55 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                   )}
                   {page === 'home' && (
                     <>
-                      <Greeting name={user.name} book={current?.name} readOnly={current?.role === 'viewer'} />
-                      <div className={homeStyles.top}>
-                        {canWrite ? (
+                      <div className={homeStyles.welcome}>
+                        <Greeting
+                          name={user.name}
+                          book={current?.name}
+                          readOnly={current?.role === 'viewer'}
+                        />
+                        <HomeSettings settings={home} />
+                      </div>
+                      <div
+                        className={homeStyles.highlights}
+                        data-quick={home.prefs.captureFirst || undefined}
+                      >
+                        <div className={homeStyles.top}>
+                          <MonthCard
+                            month={month}
+                            today={today()}
+                            onMonth={setMonth}
+                            revision={revision}
+                            income={monthlyReport?.totals.income || 0}
+                            netExpense={
+                              (monthlyReport?.totals.expense || 0) - (monthlyReport?.totals.refund || 0)
+                            }
+                            budget={
+                              budgets.length
+                                ? {
+                                    amount: budgets.reduce((n, b) => n + b.amount, 0),
+                                    spent: budgets.reduce(
+                                      (n, b) =>
+                                        n +
+                                        ((monthlyReport?.categories || []).find(c => c.name === b.category)
+                                          ?.value || 0),
+                                      0,
+                                    ),
+                                  }
+                                : undefined
+                            }
+                          />
+                          {home.prefs.trend && monthlyReport && (
+                            <SpendingTrend
+                              key={book + month}
+                              month={month}
+                              today={today()}
+                              report={monthlyReport}
+                              book={book}
+                              onOpen={() => switchPage('insights')}
+                            />
+                          )}
+                        </div>
+                        {home.prefs.quick && canWrite && (
                           <CaptureCard
                             disabled={busy || aiRunning}
                             onSay={value => {
@@ -1109,120 +1251,113 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                               switchPage('entry');
                             }}
                           />
-                        ) : (
-                          <div />
                         )}
-                        <MonthCard
-                          month={month}
-                          cashMonth={today().slice(0, 7)}
-                          revision={revision}
-                          income={monthlyReport?.totals.income || 0}
-                          netExpense={
-                            (monthlyReport?.totals.expense || 0) - (monthlyReport?.totals.refund || 0)
-                          }
-                          budget={
-                            budgets.length
-                              ? {
-                                  amount: budgets.reduce((n, b) => n + b.amount, 0),
-                                  spent: budgets.reduce(
-                                    (n, b) =>
-                                      n +
-                                      ((monthlyReport?.categories || []).find(c => c.name === b.category)
-                                        ?.value || 0),
-                                    0,
-                                  ),
-                                }
-                              : undefined
-                          }
-                        />
                       </div>
+                      {home.prefs.forecast && (
+                        <div className={homeStyles.homeSection}>
+                          <CashForecast revision={revision} />
+                        </div>
+                      )}
                     </>
                   )}
                   {page === 'home' && (
-                    <HomeTaskCenter
-                      onChanged={() => {
-                        void refresh();
-                      }}
-                      revision={revision}
-                      onOpenSource={async r => {
-                        if (r.kind === 'claim') {
-                          setClaimDetail(r.target_id);
-                        } else if (r.kind === 'movement') {
-                          const d = await api('family-finance/' + r.family_id);
-                          const m = d.movements.find((v: any) => v.id === r.target_id);
-                          if (!m) throw Error(tr('往来记录不存在'));
-                          setSelected({ ...m, family_movement_id: m.id, movement_family_id: r.family_id });
-                        } else if (r.kind === 'project') {
-                          setCostTarget(r.target_id);
-                          setPlanTab('cost');
-                          switchPage('schedules');
-                        } else if (r.kind === 'schedule') {
-                          setCostTarget(undefined);
-                          setScheduleDiscussionTarget({ id: r.target_id, scope: r.scope });
-                          setPlanTab('cost');
-                          switchPage('schedules');
-                        } else {
-                          const d = await api(
-                            'books/' +
-                              r.book_id +
-                              '/transactions?' +
-                              new URLSearchParams({ id: r.target_id }),
-                          );
-                          const row = d.find((v: any) => v.id === r.target_id);
-                          if (!row) throw Error(tr('记录不存在或已删除'));
-                          setBook(r.book_id);
-                          switchPage('records');
-                          setSearchTarget({ book: r.book_id, row });
-                        }
-                      }}
-                    />
-                  )}{' '}
-                  {page === 'home' && <HomeFamilyInbox revision={revision} onChanged={refresh} />}{' '}
-                  {page === 'home' && (
-                    <InstallmentReminder
-                      revision={revision}
-                      onOpen={() => {
-                        setPlanTab('installments');
-                        switchPage('schedules');
-                      }}
-                    />
-                  )}
-                  {page === 'home' && scheduleItems.some(s => !s.paused && s.next_date <= today()) && (
-                    <Card className={homeStyles.reminderCard}>
-                      <div className={homeStyles.reminderRow}>
-                        <span>
-                          {tr('有 {0} 项周期账单待核对', [
-                            scheduleItems.filter(s => !s.paused && s.next_date <= today()).length,
-                          ])}
-                        </span>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => {
-                            setPlanTab('renewal');
-                            switchPage('schedules');
-                          }}
+                    <div className={homeStyles.lower}>
+                      {home.prefs.recent && (
+                        <Card
+                          title={tr('最近的记录')}
+                          action={
+                            <Button variant="ghost" size="sm" onClick={() => switchPage('entries')}>
+                              {tr('查看全部流水')}
+                              <ChevronRight size={15} />
+                            </Button>
+                          }
+                          className={homeStyles.homeSection}
                         >
-                          {tr('查看账单')}
-                        </Button>
+                          {list(8)}
+                        </Card>
+                      )}
+                      <div className={homeStyles.pending}>
+                        {home.prefs.family && (
+                          <HomeTaskCenter
+                            onChanged={() => {
+                              void refresh();
+                            }}
+                            revision={revision}
+                            onOpenSource={async r => {
+                              if (r.kind === 'claim') {
+                                setClaimDetail(r.target_id);
+                              } else if (r.kind === 'movement') {
+                                const d = await api('family-finance/' + r.family_id);
+                                const m = d.movements.find((v: any) => v.id === r.target_id);
+                                if (!m) throw Error(tr('往来记录不存在'));
+                                setSelected({
+                                  ...m,
+                                  family_movement_id: m.id,
+                                  movement_family_id: r.family_id,
+                                });
+                              } else if (r.kind === 'project') {
+                                setCostTarget(r.target_id);
+                                setPlanTab('cost');
+                                switchPage('schedules');
+                              } else if (r.kind === 'schedule') {
+                                setCostTarget(undefined);
+                                setScheduleDiscussionTarget({ id: r.target_id, scope: r.scope });
+                                setPlanTab('cost');
+                                switchPage('schedules');
+                              } else {
+                                const d = await api(
+                                  'books/' +
+                                    r.book_id +
+                                    '/transactions?' +
+                                    new URLSearchParams({ id: r.target_id }),
+                                );
+                                const row = d.find((v: any) => v.id === r.target_id);
+                                if (!row) throw Error(tr('记录不存在或已删除'));
+                                setBook(r.book_id);
+                                switchPage('records');
+                                setSearchTarget({ book: r.book_id, row });
+                              }
+                            }}
+                          />
+                        )}{' '}
+                        {home.prefs.family && <HomeFamilyInbox revision={revision} onChanged={refresh} />}{' '}
+                        {
+                          <InstallmentReminder
+                            revision={revision}
+                            onOpen={() => {
+                              setPlanTab('installments');
+                              switchPage('schedules');
+                            }}
+                          />
+                        }
+                        {due.length > 0 && (
+                          <Card className={homeStyles.reminderCard}>
+                            <div className={homeStyles.reminderRow}>
+                              <span>
+                                {tr('待核对及未来七天账单 {0} 项', [due.length])}
+                                {due.slice(0, 3).map(item => (
+                                  <span className={homeStyles.upcoming} key={item.id}>
+                                    {item.next_date} · {item.name} · {formatMoney(item.value.amount)}
+                                  </span>
+                                ))}
+                              </span>
+                              <Button
+                                variant="secondary"
+                                size="sm"
+                                onClick={() => {
+                                  setPlanTab('renewal');
+                                  switchPage('schedules');
+                                }}
+                              >
+                                {tr('查看账单')}
+                              </Button>
+                            </div>
+                          </Card>
+                        )}
                       </div>
-                    </Card>
+                    </div>
                   )}
-                  {page === 'home' && (
-                    <Card
-                      title={tr('最近的记录')}
-                      action={
-                        <Button variant="ghost" size="sm" onClick={() => switchPage('entries')}>
-                          {tr('查看全部流水')}
-                          <ChevronRight size={15} />
-                        </Button>
-                      }
-                      className={homeStyles.homeSection}
-                    >
-                      {list(8)}
-                    </Card>
-                  )}
-                  {page === 'home' && activities.some(a => !a.archived) && (
+                  {page === 'home' && home.prefs.activities && activities.some(a => !a.archived) && (
                     <Card
                       title={tr('进行中的活动')}
                       action={
@@ -1263,7 +1398,9 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                   )}
                   {(page === 'insights' || page === 'entries') && (
                     <SpendingAnalysis
-                      key={page}
+                      userId={user.id}
+                      key={page + book}
+                      onAsk={askAbout}
                       initialView={page === 'entries' ? 'entries' : 'overview'}
                       book={book}
                       books={books}
@@ -1615,8 +1752,8 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                         a.id === editing?.account_id ||
                                         a.id === editing?.target_id,
                                     )}
-                                    recentCategories={rows.map(r => r.category)}
-                                    originals={originals}
+                                    recentRows={monthlyReport?.rows}
+                                    recentCategories={monthlyReport?.rows.map(r => r.category)}
                                     onCancel={() => {
                                       if (editing) {
                                         setEditing(null);
@@ -1697,9 +1834,9 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                 drafts={drafts}
                                 setDrafts={setDrafts}
                                 accounts={availableAccounts}
-                                recentCategories={rows.map(r => r.category)}
-                                originals={originals}
+                                recentCategories={monthlyReport?.rows.map(r => r.category)}
                                 busy={busy || !canWrite}
+                                onSaveSelected={items => run(() => saveDrafts(items))}
                                 onSaveOne={item =>
                                   run(async () => {
                                     await recordOne(item);
@@ -1870,6 +2007,8 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                   )}
                   {page === 'schedules' && planTab === 'renewal' && (
                     <SchedulesPanel
+                      key={book}
+                      book={book}
                       items={scheduleItems}
                       accounts={availableAccounts}
                       categories={categoryItems}
@@ -1885,8 +2024,8 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                   )}
                   {page === 'budget' && (
                     <BudgetPanel
-                      revision={revision}
                       key={book + month}
+                      revision={revision}
                       book={book}
                       month={month}
                       budgets={budgets}
@@ -1905,27 +2044,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                       }}
                     />
                   )}
-                  {page === 'chat' && (
-                    <FinanceChat
-                      onNavigate={target => {
-                        if (target in pagePaths || target === 'records')
-                          router.push(pathForPage(target), { scroll: false });
-                      }}
-                      books={books}
-                      onChanged={async () => {
-                        await init();
-                        await refresh();
-                      }}
-                      initialTarget={searchNavigation || undefined}
-                      onTargetOpened={() => setSearchNavigation(null)}
-                      initialPrompt={chatPrefill || undefined}
-                      onPromptOpened={() => setChatPrefill(null)}
-                      book={book}
-                      month={month}
-                      canWrite={books.some(b => b.role !== 'viewer')}
-                      onDrafts={incoming => openDrafts(incoming)}
-                    />
-                  )}
+                  {page === 'chat' && chat}
                   {page === 'settings' && (
                     <section className={settingsStyles.settingsSections}>
                       <SectionTabs
@@ -1949,6 +2068,16 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                 }}
                               />
                             ),
+                          },
+                          {
+                            key: 'rules',
+                            label: tr('分类规则'),
+                            content:
+                              settingsTab === 'rules' ? (
+                                <CategoryRules
+                                  categories={categoryItems.filter(c => !c.archived).map(c => c.name)}
+                                />
+                              ) : null,
                           },
                           ...(user.admin
                             ? [

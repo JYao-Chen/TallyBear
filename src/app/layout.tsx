@@ -19,7 +19,7 @@ export async function generateViewport() {
     width: 'device-width',
     initialScale: 1,
     viewportFit: 'cover' as const,
-    themeColor: themes[theme].color,
+    themeColor: (await cookies()).get('tally_mode')?.value === 'dark' ? '#191a1d' : themes[theme].color,
   };
 }
 export async function generateMetadata() {
@@ -39,15 +39,23 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const theme = validTheme((await cookies()).get('bubu_theme')?.value);
   const locale = deployment().language;
   const config = await checkDeploymentCurrency();
+  const dark = (await cookies()).get('tally_mode')?.value === 'dark';
   return (
-    <html lang={locale} data-theme={theme} data-currency={config.currency}>
+    <html
+      data-mode={dark ? 'dark' : 'light'}
+      lang={locale}
+      data-theme={theme}
+      data-currency={config.currency}
+    >
       <head>
         <link rel="stylesheet" href="/fonts/wenkai.css" />
       </head>
       <body>
         <MobileViewport />
         <LanguageProvider initial={locale} currency={config.currency}>
-          <ThemeProvider initial={theme}>{children}</ThemeProvider>
+          <ThemeProvider initial={theme} initialDark={dark}>
+            {children}
+          </ThemeProvider>
         </LanguageProvider>
       </body>
     </html>

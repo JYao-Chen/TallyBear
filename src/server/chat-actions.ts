@@ -637,6 +637,7 @@ export async function prepareChatAction(
       const basis = tr(
         (
           {
+            rule: '自定义商家规则',
             template: '常用一笔',
             route: '相同路线',
             merchant_context: '相同商家与商品',
@@ -647,7 +648,9 @@ export async function prepareChatAction(
       );
       add(
         '分类依据',
-        `${basis} · ${tr('匹配度')} ${Math.round(d2.categorySuggestion.confidence * 100)}% · ${d2.categorySuggestion.evidenceCount}${tr('条个人记录')}`,
+        d2.categorySuggestion.basis === 'rule'
+          ? basis
+          : `${basis} · ${tr('匹配度')} ${Math.round(d2.categorySuggestion.confidence * 100)}% · ${d2.categorySuggestion.evidenceCount}${tr('条个人记录')}`,
       );
     }
   }

@@ -1,3 +1,4 @@
+import { merchantRule } from '@/lib/category-rules';
 import { applyMemory, memoryEnabled } from './memory';
 import { applyPersonalPreferences } from './personal-preferences';
 import { saveProfileContext } from './personal-profile';
@@ -27,7 +28,7 @@ type LearnedEntry = CategoryInput & {
   memorySuggestions?: import('@/lib/memory').MemorySuggestion[];
 };
 
-async function learningEvidence(book: string, userId: string): Promise<CategoryEvidence[]> {
+export async function learningEvidence(book: string | null, userId: string): Promise<CategoryEvidence[]> {
   const rows = (
     await db.query(
       `SELECT * FROM (
@@ -65,6 +66,15 @@ export async function applyPreferences<T extends LearnedEntry>(
   enabled = enabled && !!userId && (await memoryEnabled(userId!));
   const valid = new Set((await listCategories(userId)).filter(row => !row.archived).map(row => row.name));
   const evidence = enabled && userId ? await learningEvidence(book, userId) : [];
+  const rules = new Map<string, string>(
+    enabled && userId
+      ? (
+          await db.query('SELECT merchant,category FROM category_rules WHERE user_id=$1 AND enabled', [
+            userId,
+          ])
+        ).rows.map(r => [r.merchant, r.category])
+      : [],
+  );
   const result: (T & {
     categorySuggestion?: CategorySuggestion;
     memorySuggestions?: import('@/lib/memory').MemorySuggestion[];
@@ -99,7 +109,14 @@ export async function applyPreferences<T extends LearnedEntry>(
     enabled && userId
       ? await applyPersonalPreferences(userId, result, { query, signal: progress.signal, contexts: entries })
       : result;
-  return filled.map(e => ({ ...e, title: sceneTitle(e.scene, english) || e.title }));
+  return filled.map((e, i) => {
+    const rule = merchantRule(entries[i], rules, valid);
+    return {
+      ...e,
+      title: sceneTitle(e.scene, english) || e.title,
+      ...(rule ? { category: rule.category, categorySuggestion: rule } : {}),
+    };
+  });
 }
 
 export async function recordCategoryFeedback(

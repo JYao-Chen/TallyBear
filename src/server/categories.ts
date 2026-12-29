@@ -136,6 +136,10 @@ export async function changeCategory(user: string, body: unknown) {
         'INSERT INTO category_preferences(user_id,name,icon,archived,deleted,family_shared) VALUES($1,$2,$3,true,true,false) ON CONFLICT(user_id,name) DO UPDATE SET archived=true,deleted=true',
         [user, b.name, old.icon],
       );
+      await c.query(
+        'UPDATE category_rules SET enabled=false,version=version+1 WHERE user_id=$1 AND category=$2',
+        [user, b.name],
+      );
       return { ok: true };
     }
     if (b.newName && b.newName !== b.name) {
@@ -145,6 +149,10 @@ export async function changeCategory(user: string, body: unknown) {
       await c.query(
         'INSERT INTO category_preferences(user_id,name,icon,archived,deleted,family_shared) VALUES($1,$2,$3,true,true,false) ON CONFLICT(user_id,name) DO UPDATE SET archived=true,deleted=true',
         [user, b.name, old.icon],
+      );
+      await c.query(
+        'UPDATE category_rules SET category=$3,version=version+1 WHERE user_id=$1 AND category=$2',
+        [user, b.name, b.newName],
       );
       const writableBooks = (
         await c.query(

@@ -174,3 +174,20 @@
   font-size: var(--text-xs);
   overflow-wrap: anywhere;
 }
+.capture > .row {
+  display:grid;
+  grid-template-columns:repeat(2,minmax(0,1fr));
+  align-items:stretch;
+}
+.capture > .row > :is(label,button) {
+  min-width:0;
+  text-align:center;
+  white-space:normal;
+  font-size:var(--text-sm);
+  padding:8px;
+  line-height:1.35;
+}
+.capture .upload:focus-within {outline:2px solid var(--focus);outline-offset:2px;}
+@media(max-width:360px){
+  .capture .upload svg {display:none;}
+}

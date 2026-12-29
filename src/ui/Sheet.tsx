@@ -14,6 +14,7 @@ type Props = {
   footer?: ReactNode;
   wide?: boolean;
   picker?: boolean;
+  side?: boolean;
   closeLabel?: string;
   /** Asked before closing via Esc/backdrop/close button, e.g. when a form has unsaved input. */
   confirmClose?: () => boolean;
@@ -28,6 +29,7 @@ export function Sheet({
   footer,
   wide,
   picker,
+  side,
   closeLabel,
   confirmClose,
 }: Props) {
@@ -62,7 +64,9 @@ export function Sheet({
     <dialog
       ref={ref}
       aria-labelledby={titleId}
-      className={[s.sheet, wide && s.sheetWide, picker && s.sheetPicker].filter(Boolean).join(' ')}
+      className={[s.sheet, wide && s.sheetWide, picker && s.sheetPicker, side && s.sideSheet]
+        .filter(Boolean)
+        .join(' ')}
       onCancel={e => {
         e.stopPropagation();
         e.preventDefault();

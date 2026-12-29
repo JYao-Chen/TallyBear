@@ -1,0 +1,5 @@
+.rule{display:flex;gap:8px;align-items:center;flex-wrap:wrap;padding-block:12px;border-top:1px solid var(--line);font-size:var(--text-md);}
+.rule strong {min-width:0;overflow-wrap:anywhere;}
+.rule span {margin-inline-end:auto;}
+.fields,.fields label {display:grid;gap:12px;}
+@media(max-width:540px){.rule strong{flex-basis:100%;}}

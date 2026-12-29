@@ -7,6 +7,7 @@ import s from './LedgerEntryDetail.module.css';
 import { useState, type ReactNode } from 'react';
 import { ExpenseClaimRecord } from './ExpenseClaims';
 import { Discussion } from './Discussion';
+import { TransactionHistory } from './TransactionHistory';
 import { TransactionBalance } from './TransactionBalance';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { LineItemsView } from './LineItems';
@@ -37,6 +38,7 @@ export function LedgerEntryDetail({
   onDelete,
   onEdit,
   onCopy,
+  onAsk,
 }: {
   row: LedgerRow;
   activityName?: string;
@@ -55,6 +57,7 @@ export function LedgerEntryDetail({
   onDelete: () => void;
   onEdit: () => void;
   onCopy?: () => void;
+  onAsk?: () => void;
 }) {
   const { t: tr } = useI18n(),
     book = row.book_id || detailBook?.id || '';
@@ -106,6 +109,12 @@ export function LedgerEntryDetail({
         canWrite={canWrite && (row.kind !== 'expense' || claimEditable)}
         overview={
           <>
+            <TransactionHistory book={book} id={row.id} />
+            {onAsk && (
+              <Button variant="ghost" onClick={onAsk}>
+                {tr('向助手询问这笔交易')}
+              </Button>
+            )}
             {row.kind === 'expense' && (
               <ExpenseClaimRecord
                 key={row.id}

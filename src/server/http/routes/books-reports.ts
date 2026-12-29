@@ -1,3 +1,6 @@
+import { recordingDate } from '@/lib/entry-time';
+import { recurringCandidates, type Charge } from '@/lib/recurring';
+import { productPrices } from '@/server/product-prices';
 import { claimBookVisibility } from '@/server/claim-visibility';
 import { detailOrder, detailSorts } from '@/lib/detail-sort';
 import { itemReport } from '@/server/finance-items';
@@ -23,6 +26,31 @@ async function reportBooks(book: string, requested: string[], user: User) {
 }
 
 export const routes: Route[] = [
+  {
+    method: 'GET',
+    pattern: '/books/:book/recurring',
+    auth: 'user',
+    handler: async ({ params: { book }, user }) => {
+      const today = recordingDate();
+      const { rows } = await db.query<Charge>(
+        `SELECT t.id,t.payee,t.category,t.account_id AS "accountId",t.amount::float8 AS amount,to_char(t.date,'YYYY-MM-DD') AS date
+      FROM transactions t JOIN accounts a ON t.account_id=a.id
+      WHERE t.book_id=$1 AND a.owner_id=$2 AND t.created_by=$2 AND NOT a.archived
+      AND NOT t.deleted AND t.kind='expense' AND t.date BETWEEN $3::date-115 AND $3::date AND t.payee<>''
+      AND ${claimBookVisibility()}
+      AND NOT EXISTS (SELECT 1 FROM bill_schedules s WHERE s.user_id=$2 AND s.book_id=$1
+        AND s.value->>'accountId'=t.account_id::text AND s.value->>'payee'=t.payee)`,
+        [book, user.id, today],
+      );
+      return NextResponse.json(recurringCandidates(rows, today));
+    },
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/products',
+    auth: 'user',
+    handler: async ({ params: { book }, query }) => NextResponse.json(await productPrices(book, query)),
+  },
   {
     method: 'GET',
     pattern: '/books/:book/chart-details',

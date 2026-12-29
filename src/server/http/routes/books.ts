@@ -15,12 +15,18 @@ import { Failure } from '@/server/auth';
 import { schedules } from '@/server/schedules';
 import { listCategories, changeCategory } from '@/server/categories';
 import { templates } from '@/server/templates';
-import { getDraft, saveDraft } from '@/server/drafts';
+import { getDraft, saveDraft, draftSummary } from '@/server/drafts';
 import { listAccounts } from '@/server/accounts';
 import { review } from '@/server/recognize';
 import { type Route, methods, imageJsonLimit, uuid, name } from '../handler';
 
 export const routes: Route[] = [
+  {
+    method: 'GET',
+    pattern: '/draft-summary',
+    auth: 'user',
+    handler: async ({ user }) => NextResponse.json(await draftSummary(user.id)),
+  },
   {
     method: 'GET',
     pattern: '/books',

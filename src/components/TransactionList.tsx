@@ -86,6 +86,7 @@ export function TransactionList({
   selection,
   onToggle,
   grouped = true,
+  daily,
 }: {
   rows: LedgerRow[];
   onSelect: (row: LedgerRow) => void;
@@ -95,8 +96,10 @@ export function TransactionList({
   onToggle?: (id: string) => void;
   /** Group by day with daily totals (rows must be date-sorted). */
   grouped?: boolean;
+  daily?: { date: string; expense: number; income: number }[];
 }) {
   const { t: tr, locale } = useI18n();
+  const totals = new Map(daily?.map(d => [d.date, d]));
   const name = (r: LedgerRow) => r.title || r.payee || r.product || r.category;
   const row = (r: LedgerRow) => {
     const v = signed(r);
@@ -188,6 +191,7 @@ export function TransactionList({
   return (
     <div className={s.list}>
       {groupByDay(rows).map(g => {
+        const total = totals.get(g.date);
         const label = dayLabel(g.date, locale, tr);
         return (
           <section className={s.group} key={g.date + g.rows[0].id} aria-label={g.date}>
@@ -197,15 +201,32 @@ export function TransactionList({
                 {typeof label === 'string' ? '' : (label.relative ? label.day + ' ' : '') + label.weekday}
               </span>
               <span className={s.groupTotals}>
-                {g.expense > 0 && (
-                  <span>
-                    {tr('支出')} {yuan(g.expense)}
-                  </span>
-                )}
-                {g.income > 0 && (
-                  <span>
-                    {tr('收入')} {yuan(g.income)}
-                  </span>
+                {total ? (
+                  <>
+                    {!!total.expense && (
+                      <span>
+                        {tr('净支出')} {yuan(total.expense)}
+                      </span>
+                    )}
+                    {!!total.income && (
+                      <span>
+                        {tr('收入')} {yuan(total.income)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {g.expense > 0 && (
+                      <span>
+                        {tr('支出')} {yuan(g.expense)}
+                      </span>
+                    )}
+                    {g.income > 0 && (
+                      <span>
+                        {tr('收入')} {yuan(g.income)}
+                      </span>
+                    )}
+                  </>
                 )}
               </span>
             </header>

@@ -1,4 +1,8 @@
 'use client';
+import { SpendingCalendar } from './SpendingCalendar';
+import { SavedFilters } from './SavedFilters';
+import { PeriodDigest } from './PeriodDigest';
+import { PeriodReview } from './PeriodReview';
 import { SectionTabs } from './SectionTabs';
 import { DetailSortSelect } from './DetailSortSelect';
 import type { DetailSort } from '@/lib/detail-sort';
@@ -43,6 +47,7 @@ import { LIST_PAGE_SIZE } from '@/lib/pagination';
 export type ReportScope = 'book' | 'personal_wallet' | 'personal_expense';
 export type AnalysisResult = { report: LedgerReport; from: string; to: string; query: string };
 export function RecordsPanel({
+  userId,
   book,
   month,
   revision,
@@ -72,6 +77,7 @@ export function RecordsPanel({
   onReconcile,
   initialView = 'overview',
 }: {
+  userId: string;
   currentBook?: string;
   onPeriodChange?: (range: ReportRange) => void;
   onBooksChange?: (ids: string[]) => void;
@@ -128,6 +134,10 @@ export function RecordsPanel({
   const [draftAmounts, setDraftAmounts] = useState(amounts);
   const [amountError, setAmountError] = useState('');
   const entries = initialView === 'entries' && !!onPeriodChange;
+  const filterKey =
+    'tallybear:filters:' + userId + ':' + scope + ':' + [...(bookIds || [book])].sort().join(',');
+  const [calendar, setCalendar] = useState(false);
+  const [dense, setDense] = useState(false);
   const top = useRef<HTMLElement>(null);
   useEffect(() => {
     const value = monthRange(month);
@@ -368,6 +378,7 @@ export function RecordsPanel({
       ) : report?.rows.length ? (
         <TransactionList
           rows={report.rows}
+          daily={report.daily}
           shared={scope !== 'book' || shared}
           showBook={scope !== 'book' || (bookIds?.length || 0) > 1}
           onSelect={onSelect}
@@ -462,6 +473,7 @@ export function RecordsPanel({
   return (
     <section
       id="analysis-records"
+      data-dense={dense || undefined}
       aria-label={tr('收支明细')}
       className={overview ? s.analysisPanel : s.panel}
       ref={top}
@@ -545,6 +557,20 @@ export function RecordsPanel({
       </div>
       <Sheet open={more} title={tr('更多')} onClose={() => setMore(false)}>
         <div className={s.menu}>
+          {entries && (
+            <button
+              type="button"
+              className={s.menuItem}
+              aria-pressed={dense}
+              onClick={() => {
+                setDense(v => !v);
+                setMore(false);
+              }}
+            >
+              <ListChecks size={18} />
+              {tr(dense ? '舒适行距' : '紧凑行距')}
+            </button>
+          )}
           {scope === 'book' && (!bookIds || bookIds.length === 1) && (
             <AttentionRecords
               book={book}
@@ -559,6 +585,7 @@ export function RecordsPanel({
               type="button"
               className={s.menuItem}
               onClick={() => {
+                setCalendar(false);
                 setSelecting(true);
                 setMore(false);
               }}
@@ -627,6 +654,23 @@ export function RecordsPanel({
             }
           >
             <div className={s.fields}>
+              <SavedFilters
+                key={filterKey}
+                storageKey={filterKey}
+                current={{ kind, q, account, category, amounts: draftAmounts, sort }}
+                onApply={p => {
+                  setKind(p.kind);
+                  setQ(p.q);
+                  setSearch(p.q);
+                  setAccount(p.account);
+                  setCategory(p.category);
+                  setAmounts(p.amounts);
+                  setDraftAmounts(p.amounts);
+                  setSort(p.sort);
+                  setOffset(0);
+                  setFiltersOpen(false);
+                }}
+              />
               {overview ? searchField : scopeControls}
               {onBooksChange && bookIds && (
                 <fieldset>
@@ -655,17 +699,16 @@ export function RecordsPanel({
                 </fieldset>
               )}
               {filterFields}
-              {entries &&
-                (['min', 'max'] as const).map(k => (
-                  <label key={k}>
-                    {tr(k === 'min' ? '最低金额（元）' : '最高金额（元）')}
-                    <Input
-                      inputMode="decimal"
-                      value={draftAmounts[k]}
-                      onChange={e => setDraftAmounts(v => ({ ...v, [k]: e.target.value }))}
-                    />
-                  </label>
-                ))}
+              {(['min', 'max'] as const).map(k => (
+                <label key={k}>
+                  {tr(k === 'min' ? '最低金额（元）' : '最高金额（元）')}
+                  <Input
+                    inputMode="decimal"
+                    value={draftAmounts[k]}
+                    onChange={e => setDraftAmounts(v => ({ ...v, [k]: e.target.value }))}
+                  />
+                </label>
+              ))}
               {amountError && (
                 <p role="alert" className={s.error}>
                   {tr(amountError)}
@@ -721,9 +764,24 @@ export function RecordsPanel({
             </Stat>
           </div>
           {totals && (
-            <small className={s.status}>
-              {tr('匹配')} {totals.count} {tr('笔')} · {tr('含退款')} <Money value={totals.refund} />
-            </small>
+            <div className={s.statusRow}>
+              <small className={s.status}>
+                {tr('匹配')} {totals.count} {tr('笔')} · {tr('含退款')} <Money value={totals.refund} />
+              </small>
+              {entries && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={calendar}
+                  onClick={() => {
+                    setCalendar(!calendar);
+                    setSelecting(false);
+                  }}
+                >
+                  {tr(calendar ? '返回流水' : '消费日历')}
+                </Button>
+              )}
+            </div>
           )}
           {scope === 'personal_expense' && report?.familyContribution !== undefined && (
             <p>
@@ -740,8 +798,40 @@ export function RecordsPanel({
           onChange={setView}
           items={[
             { key: 'overview', label: tr('概览'), content: overview },
+            {
+              key: 'review',
+              label: tr('变化归因'),
+              content:
+                view === 'review' && report ? (
+                  <PeriodReview
+                    book={book}
+                    query={query}
+                    report={report}
+                    range={{ from, to }}
+                    onSelect={onSelect}
+                  />
+                ) : null,
+            },
+            {
+              key: 'digest',
+              label: tr('回顾'),
+              content:
+                view === 'digest' && report ? (
+                  <PeriodDigest book={book} query={query} report={report} onSelect={onSelect} />
+                ) : null,
+            },
             { key: 'entries', label: tr('明细'), content: list },
           ]}
+        />
+      ) : entries && calendar && report ? (
+        <SpendingCalendar
+          key={from + to}
+          from={from}
+          to={to}
+          book={book}
+          query={query}
+          daily={report.daily}
+          onSelect={onSelect}
         />
       ) : (
         list

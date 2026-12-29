@@ -1,7 +1,7 @@
 'use client';
 import Link from 'next/link';
-import { NotebookPen, Plus } from 'lucide-react';
-import type { ReactNode } from 'react';
+import { PanelLeftClose, PanelLeftOpen, NotebookPen, Plus, MessageCircle } from 'lucide-react';
+import { useState, useEffect, type ReactNode } from 'react';
 import { useI18n } from '@/components/LanguageProvider';
 import { useTheme } from '@/components/ThemeProvider';
 import { Avatar } from '@/components/ManagementPages';
@@ -23,9 +23,14 @@ export function Sidebar({ page, user, bookSwitcher, canWrite, onAccount }: Props
   const { t } = useI18n();
   const { theme } = useTheme();
   const active = sectionOf(page);
+  const [compact, setCompact] = useState(false);
+  useEffect(() => {
+    setCompact(localStorage.getItem('tallybear:compact-sidebar') === '1');
+  }, []);
+  const label = t(compact ? '展开侧栏' : '收起侧栏');
   return (
-    <aside className={s.sidebar} aria-label={t('侧栏')}>
-      <Link href="/" className={s.brand}>
+    <aside data-compact={compact || undefined} className={s.sidebar} aria-label={t('侧栏')}>
+      <Link href="/" className={s.brand} aria-label={t(themes[theme].name)}>
         {theme === 'bear' ? (
           <img src="/brand/tallybear-192.png" width={40} height={40} alt="" />
         ) : (
@@ -36,15 +41,29 @@ export function Sidebar({ page, user, bookSwitcher, canWrite, onAccount }: Props
           <small>{theme === 'bear' ? t('布布 & 一二') : t('个人与家庭财务')}</small>
         </span>
       </Link>
+      <button
+        className={s.collapse}
+        type="button"
+        aria-label={label}
+        title={label}
+        onClick={() => {
+          localStorage.setItem('tallybear:compact-sidebar', compact ? '0' : '1');
+          setCompact(!compact);
+        }}
+      >
+        {compact ? <PanelLeftOpen size={18} /> : <PanelLeftClose size={18} />}
+      </button>
       {bookSwitcher}
       {canWrite && (
         <Link
           href={pathForPage('entry')}
           className={s.capture}
+          aria-label={t('记一笔')}
+          title={t('记一笔')}
           aria-current={page === 'entry' ? 'page' : undefined}
         >
           <Plus size={18} />
-          {t('记一笔')}
+          <span>{t('记一笔')}</span>
         </Link>
       )}
       <nav className={s.nav} id="primary-navigation" aria-label={t('主要导航')}>
@@ -55,10 +74,12 @@ export function Sidebar({ page, user, bookSwitcher, canWrite, onAccount }: Props
               key={section.key}
               href={pathForPage(section.key)}
               className={s.navLink}
+              aria-label={t(section.label)}
+              title={t(section.label)}
               aria-current={active === section.key ? 'page' : undefined}
             >
               <Icon size={19} />
-              {t(section.label)}
+              <span>{t(section.label)}</span>
             </Link>
           );
         })}
@@ -66,15 +87,24 @@ export function Sidebar({ page, user, bookSwitcher, canWrite, onAccount }: Props
       <Link
         href={pathForPage('chat')}
         className={s.assistant}
+        aria-label={t(themes[theme].assistant)}
+        title={t(themes[theme].assistant)}
         aria-current={page === 'chat' ? 'page' : undefined}
       >
-        <Bear pose="thinking" size={40} />
+        {compact ? <MessageCircle size={20} /> : <Bear pose="thinking" size={40} />}
         <span>
           {t(themes[theme].assistant)}
           <small>{t('问账、记账、核对')}</small>
         </span>
       </Link>
-      <button type="button" className={s.account} onClick={onAccount} aria-haspopup="dialog">
+      <button
+        type="button"
+        className={s.account}
+        aria-label={user.name}
+        title={user.name}
+        onClick={onAccount}
+        aria-haspopup="dialog"
+      >
         <Avatar value={user.avatar} size={32} />
         <span>{user.name}</span>
       </button>

@@ -73,13 +73,60 @@ test('internal dispatch and login / me / logout', { skip: !process.env.HTTP_TEST
         merged: 0,
         skipped: 0,
       });
+      assert.deepEqual(await api('POST', entries, { entries: [record] }), {
+        added: 0,
+        merged: 0,
+        skipped: 1,
+      });
+      const rule = { merchant: 'cafe', category: '餐饮', enabled: true };
+      await api('PUT', 'category-rules', rule);
+      const userRules = await api('GET', 'category-rules');
+      assert.equal(userRules.rules[0].merchant, 'cafe');
+      await api('PUT', 'category-rules', { ...rule, version: 1, enabled: false });
+      await api('DELETE', 'category-rules', { merchant: 'cafe', version: 1 }, 409);
+      await api('DELETE', 'category-rules', { merchant: 'cafe', version: 2 });
+      assert.equal((await api('GET', 'category-rules')).rules.length, 0);
       const dates = 'from=2026-11-01&to=2026-11-30';
       const report = await api('GET', 'books/' + book.id + '/report?basis=cashflow&' + dates);
       keys(report, 'accountingScope', 'rows', 'totals', 'categories', 'daily', 'groups');
       assert.equal(report.totals.expense, 1234);
+      const projection = await api('GET', 'assets/forecast');
+      assert.equal(projection.cash, -1234);
+      assert.deepEqual(projection.events, []);
+      await c.query('UPDATE transactions SET line_items=$2::jsonb WHERE id=$1', [
+        record.id,
+        JSON.stringify([{ name: 'Milk', quantity: 2, amount: 1234 }]),
+      ]);
+      const catalog = await api('GET', 'books/' + book.id + '/products?' + dates);
+      assert.equal(catalog.rows[0].total, 1234);
+      const purchase = await api('GET', 'books/' + book.id + '/products?' + dates + '&name=Milk');
+      assert.equal(purchase.rows[0].price, 617);
+      await c.query("UPDATE transactions SET line_items='[]'::jsonb WHERE id=$1", [record.id]);
       const changed = await api('PUT', entries, { ...record, amount: 2345, version: report.rows[0].version });
       keys(changed, 'version', 'book');
       assert.equal(changed.book, book.id);
+      const revisions = await api('GET', 'books/' + book.id + '/history?id=' + record.id);
+      assert.deepEqual(
+        revisions.map((r: { previous: { amount: number }; current_value: { amount: number } }) => [
+          r.previous.amount,
+          r.current_value.amount,
+        ]),
+        [[1234, 2345]],
+      );
+      assert.equal(
+        (await api('GET', 'books/' + randomUUID() + '/history?id=' + record.id, undefined, 403)).code,
+        'forbidden',
+      );
+      assert.deepEqual(await api('GET', 'draft-summary'), []);
+      await api('PUT', 'books/' + book.id + '/drafts', {
+        section: 'manual',
+        version: 0,
+        value: { title: 'Sample', amount: 90 },
+      });
+      const summaries = await api('GET', 'draft-summary');
+      assert.equal(summaries[0].mode, 'manual');
+      assert.equal(summaries[0].book, book.id);
+      assert.equal(summaries[0].value, undefined);
       assert.equal(
         (await api('DELETE', entries, { id: record.id, version: changed.version - 1 }, 409)).code,
         'conflict',
@@ -164,6 +211,22 @@ test('internal dispatch and login / me / logout', { skip: !process.env.HTTP_TEST
       const me = await external(request('GET', 'me', undefined, cookie));
       assert.equal(me.res.status, 200);
       assert.deepEqual(await me.res.json(), actor);
+      const second = await external(request('POST', 'login', { username: actor.username, password }));
+      const otherCookie = second.setCookies.find(v => v.startsWith('bubu_session='))?.split(';')[0];
+      assert.ok(otherCookie);
+      const devices = await (await external(request('GET', 'sessions', undefined, cookie))).res.json();
+      assert.equal(devices.length, 2);
+      keys(devices[0], 'deviceId', 'device', 'signedInAt', 'expiresAt', 'current');
+      assert.equal(devices[0].current, true);
+      assert.equal(
+        (await external(request('DELETE', 'sessions', { deviceId: devices[0].deviceId }, cookie))).res.status,
+        409,
+      );
+      assert.equal(
+        (await external(request('DELETE', 'sessions', { deviceId: devices[1].deviceId }, cookie))).res.status,
+        200,
+      );
+      assert.equal((await external(request('GET', 'me', undefined, otherCookie))).res.status, 401);
       const logout = await external(request('POST', 'logout', {}, cookie));
       assert.equal(logout.res.status, 200);
       assert.deepEqual(await logout.res.json(), { ok: true });

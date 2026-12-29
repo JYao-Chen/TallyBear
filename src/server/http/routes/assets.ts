@@ -1,3 +1,4 @@
+import { forecast } from '@/server/forecast';
 import { walletEntryDelete } from '@/server/wallet-entry-delete';
 import { mergeAccounts } from '@/server/merge-accounts';
 import { NextResponse } from 'next/server';
@@ -5,6 +6,12 @@ import { listAssets, createAccount, accountHistory, changeAccount, accountReport
 import { type Route, methods, uuid } from '../handler';
 
 export const routes: Route[] = [
+  {
+    method: 'GET',
+    pattern: '/assets/forecast',
+    auth: 'user',
+    handler: async ({ user }) => NextResponse.json(await forecast(user.id)),
+  },
   ...methods(['GET', 'DELETE'], {
     pattern: '/assets/funds/entry',
     auth: 'user',

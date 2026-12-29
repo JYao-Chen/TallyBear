@@ -130,3 +130,6 @@
     justify-content: space-between;
   }
 }
+.trend {min-width:0;display:grid;grid-template-columns:minmax(0,1fr);gap:8px;align-content:start;}
+.trend [role='group'] {display:flex;flex-wrap:wrap;}
+.trend [role='group'] button {min-width:0;flex:1 1 auto;white-space:normal;}

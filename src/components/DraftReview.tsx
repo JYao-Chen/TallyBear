@@ -75,9 +75,9 @@ export function DraftReview({
   setDrafts,
   accounts,
   recentCategories,
-  originals,
   busy,
   onSaveOne,
+  onSaveSelected,
   onReview,
   onSave,
   focusRequest,
@@ -89,13 +89,14 @@ export function DraftReview({
   setDrafts: (d: Draft[]) => void;
   accounts: (AccountIdentity & { id: string; family_id?: string | null })[];
   recentCategories?: string[];
-  originals: Original[];
   busy: boolean;
   onSaveOne?: (d: Draft) => void;
+  onSaveSelected?: (drafts: Draft[]) => void;
   onReview: () => void;
   onSave: () => void;
 }) {
   const { t: tr } = useI18n();
+  const [chosen, choose] = useState(new Set<string>());
   const [filter, setFilter] = useState('all');
   const root = useRef<HTMLElement>(null);
   const categories = useContext(CategoryIcons);
@@ -135,17 +136,24 @@ export function DraftReview({
 
   const missing = (d: Draft) => missingEntryFields(d, accounts);
   const incomplete = drafts.filter(d => missing(d).length);
+  const missingIds = new Set(incomplete.map(d => d.id));
+  const localIds = new Set(drafts.map(d => d.id));
   const needs = (d: Draft) =>
-    incomplete.some(v => v.id === d.id) ||
+    missingIds.has(d.id) ||
     !!d.matches?.length ||
     d.status === 'unknown' ||
     ['mismatch', 'incomplete'].includes(verifyItemTotal(d.lineItems || [], d.amount).status);
 
+  const selectable = (d: Draft) =>
+    d.action !== 'skip' && d.action !== 'merge' && !needs(d) && !(d.refundOf && localIds.has(d.refundOf));
+  const ready = drafts.filter(selectable);
+  const picked = ready.filter(d => chosen.has(d.id));
   const filtered = drafts.filter(
     d =>
       filter === 'all' ||
       (filter === 'needs' && d.action !== 'skip' && needs(d)) ||
       (filter === 'ready' && d.action !== 'skip' && !needs(d)) ||
+      (filter === 'matches' && !!d.matches?.length) ||
       (filter === 'skip' && d.action === 'skip'),
   );
 
@@ -177,6 +185,7 @@ export function DraftReview({
           ['all', '全部'],
           ['needs', '待核对'],
           ['ready', '可保存'],
+          ...(drafts.some(d => d.matches?.length) ? [['matches', '疑似重复']] : []),
           ['skip', '已跳过'],
         ].map(([key, label]) => {
           const count = drafts.filter(
@@ -184,6 +193,7 @@ export function DraftReview({
               key === 'all' ||
               (key === 'needs' && d.action !== 'skip' && needs(d)) ||
               (key === 'ready' && d.action !== 'skip' && !needs(d)) ||
+              (key === 'matches' && !!d.matches?.length) ||
               (key === 'skip' && d.action === 'skip'),
           ).length;
           return (
@@ -203,6 +213,25 @@ export function DraftReview({
         })}
       </div>
 
+      {onSaveSelected && drafts.length > 1 && ready.length > 0 && (
+        <div className={styles.filters}>
+          <Button
+            size="sm"
+            disabled={busy}
+            onClick={() => {
+              choose(new Set(ready.map(d => d.id)));
+              setFilter('ready');
+            }}
+          >
+            {tr('选中可独立入账的草稿 {0} 笔', [ready.length])}
+          </Button>
+          {picked.length > 0 && (
+            <Button size="sm" variant="ghost" onClick={() => choose(new Set())}>
+              {tr('取消选择')}
+            </Button>
+          )}
+        </div>
+      )}
       <div className={styles.list}>
         <PagedList items={filtered} pageSize={8} resetKey={filter}>
           {d => {
@@ -266,6 +295,22 @@ export function DraftReview({
                 </div>
 
                 <div className={styles.rowActions}>
+                  {onSaveSelected && drafts.length > 1 && selectable(d) && (
+                    <label className={styles.pick}>
+                      <input
+                        type="checkbox"
+                        checked={chosen.has(d.id)}
+                        disabled={busy}
+                        onChange={e => {
+                          const next = new Set(chosen);
+                          if (e.target.checked) next.add(d.id);
+                          else next.delete(d.id);
+                          choose(next);
+                        }}
+                      />
+                      {tr('选中')}
+                    </label>
+                  )}
                   <Button
                     type="button"
                     size="sm"
@@ -327,23 +372,43 @@ export function DraftReview({
           title={editing.title || editing.payee || tr('核对与修改草稿')}
           onClose={() => setEditingId('')}
         >
-          <QuickEntry
-            key={editing.id}
-            book={book}
-            books={books}
-            categories={categories.map(c => ({ archived: false, ...c }))}
-            recentCategories={recentCategories}
-            reviewDraft={editing}
-            editedFields={changed[editing.id]}
-            localDrafts={drafts}
-            accounts={accounts}
-            originals={originals}
-            onCancel={() => setEditingId('')}
-            onSave={async item => {
-              change(item.id, item);
-              setEditingId('');
-            }}
-          />
+          <div className={editing.attachmentIds?.length ? styles.compare : undefined}>
+            {!!editing.attachmentIds?.length && (
+              <aside className={styles.receipts}>
+                <strong>{tr('本批原图')}</strong>
+                {editing.attachmentIds.map((id, i) => (
+                  <a
+                    key={id}
+                    href={'/api/receipts/' + encodeURIComponent(id)}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <img
+                      loading="lazy"
+                      src={'/api/receipts/' + encodeURIComponent(id)}
+                      alt={tr('凭证 {0}', [i + 1])}
+                    />
+                  </a>
+                ))}
+              </aside>
+            )}
+            <QuickEntry
+              key={editing.id}
+              book={book}
+              books={books}
+              categories={categories.map(c => ({ archived: false, ...c }))}
+              recentCategories={recentCategories}
+              reviewDraft={editing}
+              editedFields={changed[editing.id]}
+              localDrafts={drafts}
+              accounts={accounts}
+              onCancel={() => setEditingId('')}
+              onSave={async item => {
+                change(item.id, item);
+                setEditingId('');
+              }}
+            />
+          </div>
         </Sheet>
       )}
 
@@ -361,7 +426,7 @@ export function DraftReview({
       </ConfirmDialog>
 
       <div className={styles.saveBar}>
-        {incomplete.length > 0 && (
+        {picked.length === 0 && incomplete.length > 0 && (
           <div className={styles.incompleteTip}>
             <span>{tr('有 {0} 笔需要补全金额、日期、账户或处理方式。', [incomplete.length])}</span>
             <Button
@@ -377,12 +442,18 @@ export function DraftReview({
             </Button>
           </div>
         )}
-        <Button type="button" variant="primary" disabled={busy || incomplete.length > 0} onClick={onSave}>
-          {tr('确认保存 · 新增 {0} 笔 / 补充 {1} 笔', [
-            drafts.filter(d => !d.action || d.action === 'create').length,
-            drafts.filter(d => d.action === 'merge').length,
-          ])}
-        </Button>
+        {onSaveSelected && picked.length > 0 ? (
+          <Button variant="primary" disabled={busy} onClick={() => onSaveSelected(picked)}>
+            {tr('仅保存选中的 {0} 笔', [picked.length])}
+          </Button>
+        ) : (
+          <Button type="button" variant="primary" disabled={busy || incomplete.length > 0} onClick={onSave}>
+            {tr('确认保存 · 新增 {0} 笔 / 补充 {1} 笔', [
+              drafts.filter(d => !d.action || d.action === 'create').length,
+              drafts.filter(d => d.action === 'merge').length,
+            ])}
+          </Button>
+        )}
       </div>
     </section>
   );

@@ -1,3 +1,4 @@
+import { balanceHistory } from '../src/lib/wallet-funds';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { summarizeWalletFunds, fundRowsPage, type FundEvent } from '../src/lib/wallet-funds';
@@ -111,9 +112,11 @@ test('808.47信用卡还款在全部钱包、单钱包及方向筛选中一致',
   assert.equal(all.summary.inflow, 0);
   assert.equal(all.summary.flowChange, -80847);
   assert.equal(all.summary.closingBalance, 100000);
+  assert.equal(balanceHistory(all, false).at(-1)?.value, 1000);
+  assert.equal(balanceHistory(all, true).at(-1)?.value, 1191.53);
   assert.equal(all.summary.expense, 0);
   assert.deepEqual(all.daily, [
-    { date: '2026-10-04', inflow: 0, outflow: 80847, adjustment: 0, delta: -80847 },
+    { date: '2026-10-04', inflow: 0, outflow: 80847, adjustment: 0, delta: -80847, balanceDelta: 0 },
   ]);
   for (const flow of ['out', 'repayment'])
     assert.equal(fundRowsPage(all.rows, new URLSearchParams({ flow })).count, 1);

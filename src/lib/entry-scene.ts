@@ -21,6 +21,15 @@ export const sceneSchema = z
   .default({});
 export type EntryScene = z.infer<typeof sceneSchema>;
 export const emptyScene = () => sceneSchema.parse({});
+export function hasScene(scene?: Partial<EntryScene>) {
+  return Object.entries(scene || {}).some(
+    ([key, value]) =>
+      typeof value === 'string' &&
+      !!value.trim() &&
+      !(key === 'type' && value === 'general') &&
+      !(key === 'diningMode' && value === 'unknown'),
+  );
+}
 export function sceneTitle(s: EntryScene, english = false) {
   const join = (parts: string[]) => parts.filter(Boolean).join(' · ').slice(0, 80);
   if (s.type === 'transport')

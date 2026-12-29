@@ -22,13 +22,16 @@ user /activities/entry GET
 user /assistant-actions GET
 user /assistant-actions/:id/undo POST
 user /assets GET POST PATCH
+user /assets/forecast GET
 user /assets/funds GET
 user /assets/funds/entry GET DELETE
 user /assets/history GET
 user /assets/merge POST
 user /assets/report GET
 user /book-movements/:id GET
+user /draft-summary GET
 user /books GET POST
+user /category-rules GET PUT DELETE
 user /books/:book/accounts GET
 user /books/:book/allocations GET PUT
 user /books/:book/assistant POST
@@ -39,12 +42,15 @@ user /books/:book/chart-details GET
 user /books/:book/chat GET POST PUT PATCH DELETE
 user /books/:book/drafts GET PUT
 user /books/:book/export GET
+user /books/:book/history GET
 user /books/:book/members GET POST DELETE
 user /books/:book/metadata PUT
 user /books/:book/move GET POST
 user /books/:book/organize GET POST
 user /books/:book/photos POST DELETE
+user /books/:book/products GET
 user /books/:book/receipts GET
+user /books/:book/recurring GET
 user /books/:book/refund-options GET
 user /books/:book/report GET
 user /books/:book/reuse POST
@@ -104,6 +110,7 @@ user /jobs/:id GET POST
 user /jobs/:id/retry POST
 user /jobs/:id/cancel POST
 user /logout POST
+user /sessions GET DELETE
 user /me PATCH GET PUT
 user /memories GET POST PUT PATCH DELETE
 user /password PUT

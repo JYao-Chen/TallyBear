@@ -156,9 +156,11 @@ test(
       assert.deepEqual(narrow.books, [personal]);
       assert.ok(narrow.rows.every((r: any) => r.book_id === personal));
       const { existingEntries } = await import('../src/server/recognize');
-      const combined = await existingEntries([shared, personal]);
+      const query = [{ ...data, payee: '' }];
+      const combined = await existingEntries([shared, personal], query);
+      assert.ok(combined.every(row => row.date === data.date));
       assert.ok(combined.some(r => r.id === action.id));
-      assert.ok(combined.length >= (await existingEntries(personal)).length);
+      assert.ok(combined.length >= (await existingEntries(personal, query)).length);
       await db.query("UPDATE members SET role='viewer' WHERE book_id=$1 AND user_id=$2", [personal, user.id]);
       await assert.rejects(
         () => prepareChatAction({ kind: 'entry', bookId: personal, data }, { book: shared, user }, []),

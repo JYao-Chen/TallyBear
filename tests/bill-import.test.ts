@@ -57,3 +57,12 @@ test('多个同名微信不猜第一个，银行卡用机构及尾号匹配', ()
   assert.equal(parseBill(row('招商银行'), bank, id).entries[0].accountId, '');
   assert.equal(parseBill(row('招商银行(9999)'), bank.slice(0, 3), id).entries[0].accountId, '');
 });
+test('导入保留原始时分秒，缺秒和无时间均不补造', () => {
+  const rows = ['2026-09-13 10:09:08', '2026/09/13 9:20', '2026-09-13'].map(
+    (time, i) => time + ',购物,商家,商品,支出,10,零钱,支付成功,p' + i + ',,',
+  );
+  assert.deepEqual(
+    parseBill([head, ...rows].join('\n'), accounts, id).entries.map(e => e.occurredAt),
+    ['10:09:08', '09:20', ''],
+  );
+});

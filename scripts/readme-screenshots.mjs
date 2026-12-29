@@ -629,6 +629,7 @@ try {
     ['zh-CN', basePort],
     ['en', basePort + 1],
   ]) {
+    if (process.env.SCREENSHOT_LOCALE && process.env.SCREENSHOT_LOCALE !== lang) continue;
     const database = lang === 'en' ? 'readme_en_test' : 'readme_zh_test';
     await admin.query('CREATE DATABASE ' + database);
     const databaseUrl = `postgres://postgres:${password}@127.0.0.1:${port}/${database}`;
@@ -1149,7 +1150,8 @@ try {
         assert.equal(data.funds.summary.transferIn, 5700);
         assert.equal(data.funds.summary.internalTransfer, 10000);
         assert.equal(data.funds.summary.closingBalance, data.summary.netAssets);
-        assert.equal(data.funds.count, 34);
+        assert.equal(data.funds.count, 35);
+        assert.equal(data.funds.summary.contribution, 50000);
         await page
           .getByRole('region', { name: t('钱包资金流动') })
           .evaluate(el => el.scrollIntoView({ block: 'start' }));
@@ -1467,6 +1469,7 @@ try {
           await page.getByRole('button', { name: t('移出'), exact: true }).click();
           const confirm = page.getByRole('dialog', { name: t('移出家庭') });
           await confirm.getByRole('button', { name: t('取消'), exact: true }).click();
+          await page.getByRole('button', { name: t('权限与设置'), exact: true }).click();
           await page.getByText(t('为家庭成员设置账本权限'), { exact: true }).click();
           await page.getByRole('button', { name: t('保存账本权限'), exact: true }).click();
           await page
@@ -1591,6 +1594,17 @@ try {
           const charts = page.getByRole('region', { name: t('分析图表') });
           await charts.evaluate(el => el.scrollIntoView({ block: 'start' }));
           await shot('charts');
+          const explore = charts.getByRole('button', { name: t('查看数据与支出模拟'), exact: true }).first();
+          await explore.click();
+          const scenario = charts.getByRole('region', { name: t('支出模拟') });
+          await scenario.getByRole('slider').fill('25');
+          await scenario.scrollIntoViewIfNeeded();
+          assert.ok((await scenario.innerText()).includes('25%'));
+          await shot('scenario');
+          await charts
+            .getByRole('button', { name: t('收起交互面板'), exact: true })
+            .first()
+            .click();
           const daily = charts.getByRole('figure', {
             name: lang === 'en' ? 'Daily net expenses' : '每日净支出',
           });
@@ -1604,19 +1618,34 @@ try {
           assert.deepEqual(dates, [...dates].sort());
           await byDate.evaluate(el => el.scrollIntoView({ block: 'center' }));
           await shot('chart-dates');
-          const result = page.waitForResponse(
-            r => r.url().includes('/report?') && new URL(r.url()).searchParams.get('basis') === 'cashflow',
-          );
-          await page.getByRole('button', { name: t('按付款日'), exact: true }).click();
-          assert.equal((await result).status(), 200);
+          await page.getByRole('button', { name: t('范围与口径'), exact: true }).click();
+          const [result] = await Promise.all([
+            page.waitForResponse(
+              r => r.url().includes('/report?') && new URL(r.url()).searchParams.get('basis') === 'cashflow',
+            ),
+            page
+              .getByRole('dialog', { name: t('范围与口径') })
+              .getByRole('button', { name: t('按付款日'), exact: true })
+              .click(),
+          ]);
+          assert.equal(result.status(), 200);
           await page.getByRole('button', { name: t('统计口径说明') }).click();
           await shot('basis');
           await page
-            .getByRole('dialog')
+            .getByRole('dialog', { name: t('统计口径说明') })
             .getByRole('button', { name: t('关闭'), exact: true })
+            .click();
+          await page
+            .getByRole('dialog', { name: t('范围与口径') })
+            .getByRole('button', { name: t('完成选择'), exact: true })
             .click();
         }
         if (key === 'assets') {
+          await chooseOption(
+            page,
+            '资产归属',
+            (lang === 'en' ? 'Our household' : '我们的家') + ' · ' + t('家庭资产'),
+          );
           const householdWallet = lang === 'en' ? 'Household wallet' : '家庭共同钱包';
           await page
             .getByRole('button', { name: new RegExp(householdWallet) })
@@ -1626,6 +1655,7 @@ try {
             .getByRole('dialog', { name: householdWallet, exact: true })
             .getByRole('button', { name: t('关闭弹窗') })
             .click();
+          await chooseOption(page, '资产归属', t('我的资产'));
           await page.getByRole('region', { name: t('我的资产'), exact: true }).waitFor();
           const walletName = lang === 'en' ? 'Daily wallet' : '微信钱包';
           await page
@@ -1808,6 +1838,7 @@ try {
       await page.getByText(t('记忆模型配置与运行统计（管理员）'), { exact: true }).click();
       await audit('memory-settings');
       await navigate('记一笔');
+      await page.getByRole('button', { name: t('继续识别 / 添加图片'), exact: true }).click();
       const uploadLabel = page.getByText(t('添加订单 / 流水图片'), { exact: true });
       const importButton = page.getByRole('button', { name: t('微信／支付宝账单'), exact: true });
       const [uploadBox, importBox] = await Promise.all([
@@ -1860,6 +1891,16 @@ try {
       assert.equal(await page.getByRole('button', { name: t('微信／支付宝账单'), exact: true }).count(), 0);
       await shot('manual');
       const manualForm = page.getByRole('form', { name: t('手动记账') });
+      await manualForm.getByRole('button', { name: t('精简记账'), exact: true }).click();
+      assert.equal(await manualForm.getByRole('textbox', { name: t('账目标题'), exact: true }).count(), 0);
+      await shot('quick-entry');
+      await manualForm.getByRole('button', { name: t('完整填写'), exact: true }).click();
+      await manualForm.getByRole('button', { name: t('金额计算器'), exact: true }).click();
+      const pad = page.getByRole('dialog', { name: t('金额计算器') });
+      for (const key of ['3', '×', '8', '+', '5', '.', '5'])
+        await pad.getByRole('button', { name: key, exact: true }).click();
+      await pad.getByRole('button', { name: t('使用计算结果') }).click();
+      assert.equal(await manualForm.getByPlaceholder('0.00', { exact: true }).first().inputValue(), '29.50');
       await manualForm
         .getByRole('button', { name: new RegExp('^' + t('全部 {0} 类').replace('{0}', '\\d+') + '$') })
         .click();

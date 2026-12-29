@@ -53,18 +53,10 @@ const cases: any = {
   users: <UsersPage />,
   families: <FamiliesPage userId="u" onChanged={noop} onOpenBook={() => {}} onManageBooks={() => {}} />,
   accounts: <AccountsPanel book="b" month="2026-09" onChanged={noop} />,
-  schedules: <SchedulesPanel items={[]} accounts={[]} categories={[]} canWrite onChange={noop} />,
-  entry: (
-    <QuickEntry
-      books={[]}
-      book="b"
-      accounts={[]}
-      categories={[]}
-      originals={[]}
-      onCancel={() => {}}
-      onSave={noop}
-    />
+  schedules: (
+    <SchedulesPanel book="sample" items={[]} accounts={[]} categories={[]} canWrite onChange={noop} />
   ),
+  entry: <QuickEntry books={[]} book="b" accounts={[]} categories={[]} onCancel={() => {}} onSave={noop} />,
 };
 let failed = false;
 for (const [name, node] of Object.entries(cases)) {

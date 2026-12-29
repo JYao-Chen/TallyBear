@@ -51,7 +51,16 @@ export type LedgerRow = {
   creator_name: string;
   version: number;
 };
+export type ReportGroup = {
+  dimension: string;
+  name: string;
+  expense: number;
+  income: number;
+  purchases: number;
+  gross: number;
+};
 export type LedgerReport = {
+  groups?: ReportGroup[];
   familyContribution?: number;
   excludedCosts?: string[];
   basis?: string;
