@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { categoryAmounts, hasItemCategories } from '@/lib/item-categories';
 import { Trash2, Copy } from 'lucide-react';
 import { SectionTabs } from './SectionTabs';
@@ -178,6 +179,7 @@ export function LedgerEntryContent({
   canWrite?: boolean;
   attachments?: ReactNode;
 }) {
+  const mask = useMask();
   const { t: tr } = useI18n(),
     [tab, setTab] = useState('overview'),
     book = row.book_id || detailBook?.id || '';
@@ -248,10 +250,10 @@ export function LedgerEntryContent({
                     ['商家', row.payee],
                     ['平台', row.platform],
                     ['商品摘要', row.product],
-                    ['订单号', row.order_id],
-                    ['流水号', row.external_id],
+                    ['订单号', mask(row.order_id)],
+                    ['流水号', mask(row.external_id)],
                     ['备注', row.note],
-                    ['记录人', row.creator_name],
+                    ['记录人', mask(row.creator_name)],
                   ]
                     .filter(([, v]) => v)
                     .map(([label, value]) => (

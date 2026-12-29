@@ -203,9 +203,12 @@ export const routes: Route[] = [
       const target = (await db.query('SELECT id FROM users WHERE username=$1', [b.username])).rows[0];
       if (!target) throw new Failure('账号不存在，请管理员先创建账号');
       if (target.id === u.id) throw new Failure('不能更改自己的所有者权限');
-      await db.query(
-        'INSERT INTO members VALUES($1,$2,$3) ON CONFLICT(book_id,user_id) DO UPDATE SET role=$3',
-        [book, target.id, b.role],
+      await transaction(c =>
+        c.query('INSERT INTO members VALUES($1,$2,$3) ON CONFLICT(book_id,user_id) DO UPDATE SET role=$3', [
+          book,
+          target.id,
+          b.role,
+        ]),
       );
       return NextResponse.json({ ok: true });
     },
@@ -216,7 +219,9 @@ export const routes: Route[] = [
     auth: 'user',
     handler: async ({ body, params: { book } }) => {
       const id = uuid.parse(body.id);
-      await db.query("DELETE FROM members WHERE book_id=$1 AND user_id=$2 AND role<>'owner'", [book, id]);
+      await transaction(c =>
+        c.query("DELETE FROM members WHERE book_id=$1 AND user_id=$2 AND role<>'owner'", [book, id]),
+      );
       return NextResponse.json({ ok: true });
     },
   },

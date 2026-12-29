@@ -95,6 +95,7 @@ import { api } from '@/lib/client-api';
 import { newId } from '@/lib/client-id';
 import { readStatementFile, type StatementInput } from '@/lib/bill-import';
 import { lazy, Suspense } from 'react';
+const DataCenter = lazy(() => import('./DataCenter'));
 const ReconciliationCenter = lazy(() => import('@/features/reconcile/ReconciliationCenter'));
 import { useWorkspaceSync } from '@/hooks/useWorkspaceSync';
 import { useSavedDraft } from '@/hooks/useSavedDraft';
@@ -2117,6 +2118,16 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                   <CategoryRules
                                     categories={categoryItems.filter(c => !c.archived).map(c => c.name)}
                                   />
+                                ) : null,
+                            },
+                            {
+                              key: 'data',
+                              label: tr('数据与隐私'),
+                              content:
+                                settingsTab === 'data' ? (
+                                  <Suspense fallback={<p role="status">{tr('读取中…')}</p>}>
+                                    <DataCenter />
+                                  </Suspense>
                                 ) : null,
                             },
                             ...(user.admin

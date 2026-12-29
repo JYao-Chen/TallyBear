@@ -15,6 +15,9 @@ admin /queue-settings GET PUT POST PATCH DELETE
 admin /users GET PATCH POST
 public /health GET POST PUT PATCH DELETE
 public /login POST
+user /data GET PUT
+user /data/export POST
+user /data/export/:id GET
 user /activities GET POST PUT PATCH DELETE
 user /activities/:id GET
 user /activities/:id/plan GET PUT

@@ -2,6 +2,7 @@ import { dispatchMemory, runMemoryJob } from './memory-worker';
 import { deployment } from '@/lib/deployment';
 import { checkDeploymentCurrency } from './deployment';
 import { translate, language } from '@/lib/i18n';
+import { expireUserHistory } from './data-center';
 import { cleanupReceipts } from './receipts';
 import { testModelConnections } from './connection-test';
 import { updateThinking } from '@/lib/thinking';
@@ -280,6 +281,7 @@ export async function startWorker() {
       if (Date.now() >= nextSessionCleanup) {
         try {
           await cleanupExpiredSessions();
+          await expireUserHistory();
         } catch (e) {
           console.error('Session cleanup failed:', e instanceof Error ? e.message : 'unknown');
         }

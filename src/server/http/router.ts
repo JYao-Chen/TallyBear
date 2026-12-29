@@ -3,6 +3,7 @@ import { member, type User } from '@/server/access';
 import { accessibleActivity } from '@/server/activities';
 import { handle, uuid, type Route, type UserHandler } from './handler';
 import { routes as session } from './routes/session';
+import { routes as dataCenter } from './routes/data-center';
 import { routes as help } from './routes/help';
 import { routes as memories } from './routes/memories';
 import { routes as personalProfile } from './routes/personal-profile';
@@ -53,6 +54,7 @@ function bookAccess(route: Route): Route {
 }
 export const routes: Route<unknown, unknown>[] = [
   ...session,
+  ...dataCenter,
   ...help,
   ...memories,
   ...personalProfile,

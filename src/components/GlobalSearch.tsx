@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { FormSelect } from './FormSelect';
 import { MemoryCenter } from './MemoryCenter';
 import { DateField } from './DateField';
@@ -110,6 +111,7 @@ export function GlobalSearch({
     purpose?: 'refund';
   };
 }) {
+  const mask = useMask();
   const { t: tr } = useI18n();
   const [revision, setRevision] = useState(0);
   const [open, setOpen] = useState(false),
@@ -481,7 +483,7 @@ export function GlobalSearch({
                             >
                               {a.book_name} · {a.name}
                               {a.holder ? ' · ' + a.holder : ''}
-                              {a.suffix ? ' · ' + a.suffix : ''}
+                              {a.suffix ? ' · ' + mask(a.suffix) : ''}
                             </option>
                           ))}
                         </FormSelect>
@@ -656,8 +658,8 @@ export function GlobalSearch({
                                       ['商家', r.detail.payee],
                                       ['资金账户', r.detail.account_name],
                                       ['分类', r.category],
-                                      ['订单号', r.detail.order_id],
-                                      ['流水号', r.detail.external_id],
+                                      ['订单号', mask(r.detail.order_id)],
+                                      ['流水号', mask(r.detail.external_id)],
                                       ['备注', r.detail.note],
                                     ]
                                       .filter(([, v]) => v)
@@ -724,7 +726,7 @@ export function GlobalSearch({
                                       [
                                         r.detail.holder,
                                         r.detail.institution,
-                                        r.detail.suffix,
+                                        mask(r.detail.suffix),
                                         r.detail.value?.payee,
                                         r.detail.value?.note,
                                       ]

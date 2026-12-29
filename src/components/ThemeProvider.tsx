@@ -2,8 +2,8 @@
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react';
 import { useI18n } from './LanguageProvider';
 import { themes, type Theme } from '@/lib/themes';
-type Display = { reduced: boolean; still: boolean; seasonal: boolean };
-const defaults: Display = { reduced: false, still: false, seasonal: false };
+type Display = { mask: boolean; reduced: boolean; still: boolean; seasonal: boolean };
+const defaults: Display = { mask: false, reduced: false, still: false, seasonal: false };
 const ThemeContext = createContext<{
   theme: Theme;
   dark: boolean;
@@ -22,6 +22,10 @@ const ThemeContext = createContext<{
   setTheme: () => {},
 });
 export const useTheme = () => useContext(ThemeContext);
+export function useMask() {
+  const { display } = useTheme();
+  return <T extends string | null | undefined>(value: T) => (display.mask && value ? '••••' : value);
+}
 export function ThemeProvider({
   initial,
   initialDark = false,
@@ -45,7 +49,11 @@ export function ThemeProvider({
     return () => query.removeEventListener('change', update);
   }, []);
   useEffect(() => {
-    const flags = (display.reduced ? 'r' : '') + (display.still ? 's' : '') + (display.seasonal ? 'd' : '');
+    const flags =
+      (display.mask ? 'p' : '') +
+      (display.reduced ? 'r' : '') +
+      (display.still ? 's' : '') +
+      (display.seasonal ? 'd' : '');
     document.documentElement.dataset.motion = display.reduced ? 'reduce' : 'auto';
     document.cookie = `tally_display=${flags};path=/;max-age=31536000;SameSite=Lax${location.protocol === 'https:' ? ';Secure' : ''}`;
   }, [display]);

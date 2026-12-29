@@ -95,7 +95,12 @@ export function TransactionPhotos({
               >
                 <img
                   loading="lazy"
-                  src={'/api/receipts/' + id + (claimId ? '?claim=' + encodeURIComponent(claimId) : '')}
+                  src={
+                    '/api/receipts/' +
+                    id +
+                    '?preview=1' +
+                    (claimId ? '&claim=' + encodeURIComponent(claimId) : '')
+                  }
                   alt={tr('生活附图 {0}', [i + 1])}
                 />
               </a>

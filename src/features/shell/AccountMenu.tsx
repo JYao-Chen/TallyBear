@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useMask } from '@/components/ThemeProvider';
 import { useState } from 'react';
 import { Monitor } from 'lucide-react';
 import { SessionDevices } from './SessionDevices';
@@ -25,6 +26,7 @@ type Props = {
 export function AccountMenu({ open, onClose, user, busy, onLogout }: Props) {
   const { t } = useI18n();
   const [devices, showDevices] = useState(false);
+  const mask = useMask();
   const { theme, dark, setDark } = useTheme();
   const item = (key: PageKey, label: string) => {
     const Icon = pageIcons[key];
@@ -40,8 +42,8 @@ export function AccountMenu({ open, onClose, user, busy, onLogout }: Props) {
       <div className={s.menuUser}>
         <Avatar value={user.avatar} size={44} />
         <span>
-          <strong>{user.name}</strong>
-          <small>@{user.username}</small>
+          <strong>{mask(user.name)}</strong>
+          <small>@{mask(user.username)}</small>
         </span>
       </div>
       <div className={s.menuList}>

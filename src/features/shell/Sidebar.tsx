@@ -1,5 +1,6 @@
 'use client';
 import Link from 'next/link';
+import { useMask } from '@/components/ThemeProvider';
 import { PanelLeftClose, PanelLeftOpen, NotebookPen, Plus, MessageCircle } from 'lucide-react';
 import { useState, useEffect, type ReactNode } from 'react';
 import { useI18n } from '@/components/LanguageProvider';
@@ -21,6 +22,7 @@ type Props = {
 
 export function Sidebar({ page, user, bookSwitcher, canWrite, onAccount }: Props) {
   const { t } = useI18n();
+  const mask = useMask();
   const { theme } = useTheme();
   const active = sectionOf(page);
   const [compact, setCompact] = useState(false);
@@ -113,13 +115,13 @@ export function Sidebar({ page, user, bookSwitcher, canWrite, onAccount }: Props
       <button
         type="button"
         className={s.account}
-        aria-label={user.name}
-        title={user.name}
+        aria-label={mask(user.name)}
+        title={mask(user.name)}
         onClick={onAccount}
         aria-haspopup="dialog"
       >
         <Avatar value={user.avatar} size={32} />
-        <span>{user.name}</span>
+        <span>{mask(user.name)}</span>
       </button>
     </aside>
   );

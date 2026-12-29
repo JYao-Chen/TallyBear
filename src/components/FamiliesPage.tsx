@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { participantAvatar } from '@/ui/participantAvatar';
 import {
   Button,
@@ -60,6 +61,7 @@ export function FamiliesPage({
   onOpenBook: (id: string) => void;
   onManageBooks: () => void;
 }) {
+  const mask = useMask();
   const { t: tr } = useI18n();
   const toast = useToast();
   const [revision, setRevision] = useState(0);
@@ -319,7 +321,7 @@ export function FamiliesPage({
                           {m.id === userId ? tr('（我）') : ''}
                         </strong>
                         <small>
-                          @{m.username} · {m.id === detail.owner_id ? tr('家庭负责人') : tr('家庭成员')}
+                          @{mask(m.username)} · {m.id === detail.owner_id ? tr('家庭负责人') : tr('家庭成员')}
                           {m.disabled ? tr(' · 账号已停用') : ''}
                         </small>
                       </span>
@@ -353,7 +355,7 @@ export function FamiliesPage({
                       <div className={s.row} key={i.id}>
                         <span>
                           {i.name}
-                          <small>@{i.username}</small>
+                          <small>@{mask(i.username)}</small>
                         </span>
                         <Button
                           variant="ghost"
@@ -500,7 +502,7 @@ export function FamiliesPage({
                           .filter(m => m.id !== userId)
                           .map(m => (
                             <option key={m.id} value={m.id} data-icon={participantAvatar(m.avatar)}>
-                              {tr('{0}（{1}）', [m.name, m.username])}
+                              {tr('{0}（{1}）', [m.name, mask(m.username)])}
                             </option>
                           ))}
                       </FormSelect>

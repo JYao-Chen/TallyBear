@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { Button, Card, Chip, Field, IconButton, ListRow, Money, Sheet, TextArea } from '@/ui';
 import s from './HomeFamilyInbox.module.css';
 import { useI18n } from './LanguageProvider';
@@ -28,6 +29,7 @@ export function HomeFamilyInbox({
   revision: number;
   onChanged: () => Promise<void>;
 }) {
+  const mask = useMask();
   const { t: tr } = useI18n();
   const [data, setData] = useState<any>({ rows: [], total: 0 }),
     [offset, setOffset] = useState(0),
@@ -219,7 +221,7 @@ export function HomeFamilyInbox({
                       .filter((w: any) => w.owner_id === options.userId)
                       .map((w: any) => ({
                         value: w.id,
-                        label: w.name + (w.suffix ? ' · ' + w.suffix : ''),
+                        label: w.name + (w.suffix ? ' · ' + mask(w.suffix) : ''),
                         account: true,
                         accountName: w.institution || w.name,
                       })),

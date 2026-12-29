@@ -121,16 +121,23 @@ export async function financeChat(
   ).rows[0];
   if (!conversation) throw new Failure('对话不存在', 404);
   if (op === 'delete') {
-    if (
-      (
-        await db.query(
-          "SELECT 1 FROM ai_jobs WHERE kind='chat' AND payload->>'id'=$1 AND status IN ('queued','running')",
-          [id],
-        )
-      ).rowCount
-    )
-      throw new Failure('请先取消这段对话的后台任务', 409);
-    await db.query('DELETE FROM finance_conversations WHERE id=$1', [id]);
+    await transaction(async c => {
+      await c.query('SELECT id FROM finance_conversations WHERE id=$1 AND user_id=$2 FOR UPDATE', [id, u.id]);
+      if (
+        (
+          await c.query(
+            "SELECT 1 FROM ai_jobs WHERE kind='chat' AND user_id=$2 AND payload->>'id'=$1 AND status IN ('queued','running')",
+            [id, u.id],
+          )
+        ).rowCount
+      )
+        throw new Failure('请先取消这段对话的后台任务', 409);
+      await c.query(
+        "DELETE FROM ai_jobs WHERE kind='chat' AND user_id=$2 AND (payload->>'id'=$1 OR id IN(SELECT id FROM finance_turns WHERE conversation_id=$1::text::uuid))",
+        [id, u.id],
+      );
+      await c.query('DELETE FROM finance_conversations WHERE id=$1 AND user_id=$2', [id, u.id]);
+    });
     return { ok: true };
   }
   if (op === 'rename') {
@@ -166,7 +173,15 @@ export async function financeChat(
   ).rows.map(r => r.book_id);
   for (const selected of b.analysisBooks || [book]) await member(selected, u);
   await transaction(async c => {
-    await c.query('SELECT id FROM finance_conversations WHERE id=$1 FOR UPDATE', [id]);
+    if (
+      !(
+        await c.query('SELECT id FROM finance_conversations WHERE id=$1 AND user_id=$2 FOR UPDATE', [
+          id,
+          u.id,
+        ])
+      ).rowCount
+    )
+      throw new Failure('对话不存在', 404);
     if (
       (
         await c.query(

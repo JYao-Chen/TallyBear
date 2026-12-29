@@ -1,3 +1,4 @@
+import { dataPreferences } from './data-center';
 import { itemCategoryInstructions } from '@/lib/item-categories';
 import { normalizeRecognizedLineItems, settlementInstructions, lineItemsSchema } from '@/lib/line-items';
 import { subscriptionInstructions, detailedCategoryInstructions } from '@/lib/subscription-category';
@@ -427,6 +428,7 @@ export async function recognize(book: string, body: unknown, progress: ModelProg
   const ids = [...((body as any).images || []), ...((body as any).image ? [(body as any).image] : [])]
     .map(receiptId)
     .filter(Boolean);
+  const keep = ids.length && userId ? (await dataPreferences(userId)).keepVouchers : false;
   return {
     ...output.result,
     entries: output.result.entries.map(e => {
@@ -435,7 +437,7 @@ export async function recognize(book: string, body: unknown, progress: ModelProg
         ...timed,
         missing: missingFields(timed),
         attachmentIds: ids,
-        retainReceipts: false,
+        retainReceipts: keep,
         verificationReason: '',
       };
     }),

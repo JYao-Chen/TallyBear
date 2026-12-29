@@ -460,3 +460,102 @@ test(
     assert.deepEqual((await api('GET', overview, undefined, 200, other)).due, []);
   },
 );
+
+test(
+  'owner-scoped ZIP, thumbnail access, retention boundaries and role audit',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { api, user, db, book, other, wallet } = await fixture();
+    const { unzipSync, strFromU8 } = await import('fflate');
+    const { mkdtemp, rm, copyFile, readFile } = await import('node:fs/promises');
+    const { tmpdir } = await import('node:os');
+    const { join } = await import('node:path');
+    const { expireUserHistory } = await import('../src/server/data-center');
+    const { downloadExport } = await import('../src/server/portable-export');
+    const { receiptRoute } = await import('../src/server/receipts');
+    const root = await mkdtemp(join(tmpdir(), 'tb-data-'));
+    const original = process.env.RECEIPT_DIR;
+    process.env.RECEIPT_DIR = root;
+    try {
+      await db.query("UPDATE books SET kind='shared' WHERE id=$1", [book]);
+      await api('POST', 'books/' + book + '/members', { username: other.username, role: 'viewer' });
+      const file = randomUUID(),
+        expense = randomUUID();
+      await copyFile('tests/fixtures/order-long.png', join(root, file));
+      await db.query(
+        "INSERT INTO receipt_files(id,book_id,user_id,name,mime,temporary) VALUES($1,$2,$3,'bill.png','image/png',true)",
+        [file, book, user.id],
+      );
+      await api('POST', 'books/' + book + '/transactions', {
+        entries: [
+          {
+            id: expense,
+            kind: 'expense',
+            amount: 300,
+            date: '2026-01-02',
+            category: '餐饮',
+            payee: 'Vendor',
+            accountId: wallet,
+            attachmentIds: [file],
+            retainReceipts: true,
+          },
+        ],
+      });
+      const before = await api('GET', 'data');
+      assert.equal(before.prefs.temporaryDays, 7);
+      assert.ok(before.events.some((x: { operation: string }) => x.operation === 'access.viewer'));
+      assert.ok(before.events.some((x: { operation: string }) => x.operation === 'entry.new'));
+      assert.ok(!('backups' in before));
+      await api('PUT', 'data', { ...before.prefs, materialDays: 7 }, 400);
+      await api('PUT', 'data', { ...before.prefs, confirmed: true, materialDays: 7, conversationDays: 30 });
+      for (const u of [user, other]) {
+        const conversation = randomUUID();
+        await db.query(
+          "INSERT INTO finance_conversations(id,book_id,user_id,title,updated_at) VALUES($1,$2,$3,'Sensitive text',now()-interval '42 days')",
+          [conversation, book, u.id],
+        );
+        await db.query(
+          "INSERT INTO ai_jobs(id,book_id,user_id,kind,status,payload,finished_at) VALUES($1,$2,$3,'assistant','complete','{}',now()-interval '8 days')",
+          [randomUUID(), book, u.id],
+        );
+      }
+      const counts = await expireUserHistory();
+      assert.equal(counts.chats, 1);
+      assert.equal(counts.materials, 1);
+      assert.equal((await api('GET', 'data', undefined, 200, other)).counts.chats, 1);
+      const thumbnail = () =>
+        receiptRoute(
+          new Request('http://localhost/api/receipts/' + file + '?preview=1'),
+          ['receipts', file],
+          other,
+        );
+      const response = await thumbnail();
+      assert.equal(response.headers.get('content-type'), 'image/webp');
+      const meta = await (
+        await import('sharp')
+      )
+        .default(Buffer.from(await response.arrayBuffer()))
+        .metadata();
+      assert.ok(meta.width <= 400 && meta.height <= 520);
+      const ticket = await api('POST', 'data/export', { files: true });
+      await assert.rejects(downloadExport(other, ticket.id));
+      const zip = await downloadExport(user, ticket.id);
+      const files = unzipSync(new Uint8Array(await zip.arrayBuffer()));
+      assert.equal(JSON.parse(strFromU8(files['transactions.json']))[0].id, expense);
+      assert.deepEqual(Buffer.from(files['receipts/' + file + '.png']), await readFile(join(root, file)));
+      assert.equal(JSON.parse(strFromU8(files['wallets.json']))[0].balance, -300);
+      assert.ok(
+        !Object.keys(files).find(k => k.includes('user') || k.includes('env') || k.includes('secret')),
+      );
+      assert.equal((await api('GET', 'data')).exports[0].status, 'complete');
+      await assert.rejects(downloadExport(user, ticket.id));
+      await api('DELETE', 'books/' + book + '/members', { id: other.id });
+      await assert.rejects(thumbnail());
+      assert.equal((await api('GET', 'data', undefined, 200, other)).counts.entries, 0);
+    } finally {
+      if (original === undefined) delete process.env.RECEIPT_DIR;
+      else process.env.RECEIPT_DIR = original;
+      await rm(root, { recursive: true, force: true });
+    }
+  },
+);

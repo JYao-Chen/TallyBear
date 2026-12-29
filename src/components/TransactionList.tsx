@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { hasItemCategories, categoryAmounts } from '@/lib/item-categories';
 import { deployment } from '@/lib/deployment';
 import { getLocale } from '@/lib/i18n';
@@ -110,6 +111,7 @@ export function TransactionList({
   daily?: { date: string; expense: number; income: number }[];
 }) {
   const { t: tr, locale } = useI18n();
+  const mask = useMask();
   const menu = useContext(EntryMenuContext);
   const totals = new Map(daily?.map(d => [d.date, d]));
   const name = (r: LedgerRow) => r.title || r.payee || r.product || r.category;
@@ -142,11 +144,14 @@ export function TransactionList({
                     type: r.account_type,
                     holder: r.account_holder,
                     institution: r.account_institution,
-                    suffix: r.account_suffix,
+                    suffix: mask(r.account_suffix),
                     ownership: r.account_ownership,
                   })}
               {r.kind === 'transfer' && r.target_name
-                ? ' → ' + (r.target_account ? accountLabel(r.target_account) : r.target_name)
+                ? ' → ' +
+                  (r.target_account
+                    ? accountLabel({ ...r.target_account, suffix: mask(r.target_account.suffix) })
+                    : r.target_name)
                 : ''}
               {' · '}
               {hasItemCategories(r.line_items || [])
@@ -154,7 +159,7 @@ export function TransactionList({
                     .map(p => p.category)
                     .join('、')
                 : r.category}
-              {showBook && r.book_name ? ' · ' + r.book_name : shared ? ' · ' + r.creator_name : ''}
+              {showBook && r.book_name ? ' · ' + r.book_name : shared ? ' · ' + mask(r.creator_name) : ''}
               {r.line_items?.length ? ' · ' + r.line_items.length + tr('项明细') : ''}
               {!grouped ? ' · ' + r.date : ''}
               {r.family_movement_id && (

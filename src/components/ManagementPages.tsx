@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { Button, Card, CheckboxRow, Field, Input, ListRow, Segmented, Sheet, TextArea } from '@/ui';
 import styles from './ManagementPages.module.css';
 import { useConfirmation } from '@/ui/useConfirmation';
@@ -218,6 +219,7 @@ export function ProfilePage({
   }, [memoryRequest]);
   const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState<'profile' | 'password' | null>(null);
+  const mask = useMask();
   const { theme, setTheme, display, setDisplay } = useTheme();
   const [avatar, setAvatar] = useState(user.avatar || '🧸'),
     [busy, setBusy] = useState(false),
@@ -309,10 +311,10 @@ export function ProfilePage({
         <div className={styles.settingsGrid}>
           <Card className={styles.accountRows}>
             <ListRow
-              aria-label={tr('我在账本里的样子') + ' · ' + user.name}
+              aria-label={tr('我在账本里的样子') + ' · ' + mask(user.name)}
               leading={<Avatar value={user.avatar} />}
-              title={user.name}
-              meta={user.username}
+              title={mask(user.name)}
+              meta={mask(user.username)}
               end={<ChevronRight size={18} aria-hidden="true" />}
               onClick={() => {
                 setMessage('');
@@ -341,7 +343,7 @@ export function ProfilePage({
               >
                 <AvatarField value={avatar} onChange={setAvatar} onProcessing={setUploading} />
                 <Field label={tr('登录账号')}>
-                  {control => <Input {...control} value={user.username} readOnly />}
+                  {control => <Input {...control} value={mask(user.username)} readOnly />}
                 </Field>
                 <Field label={tr('显示名称')}>
                   {control => (

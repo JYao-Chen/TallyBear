@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { FormSelect } from './FormSelect';
 import { Button, Card, Field, Input, Sheet, Money, Stat, ListRow, ConfirmDialog, EmptyState } from '@/ui';
 import styles from './AccountsPanel.module.css';
@@ -58,6 +59,7 @@ export function AccountsPanel({
   onSelect?: (row: LedgerRow) => void;
   onChanged: () => Promise<void>;
 }) {
+  const mask = useMask();
   const { t: tr, locale } = useI18n();
   const [loading, setLoading] = useState(true);
   const [allAccounts, setAccounts] = useState<Account[]>([]),
@@ -256,7 +258,7 @@ export function AccountsPanel({
                           }
                           title={accountLabel({ ...a, suffix: '' }, locale)}
                           meta={[
-                            a.suffix && tr('尾号 {0}', [a.suffix]),
+                            a.suffix && tr('尾号 {0}', [mask(a.suffix)]),
                             a.archived && tr('已归档 · 历史流水保留'),
                           ]
                             .filter(Boolean)

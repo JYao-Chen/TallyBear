@@ -1,3 +1,4 @@
+import sharp from 'sharp';
 import { randomUUID } from 'node:crypto';
 import { mkdir, readFile, unlink } from 'node:fs/promises';
 import { createWriteStream } from 'node:fs';
@@ -100,9 +101,17 @@ export async function receiptRoute(req: Request, parts: string[], u: User) {
     );
     if (!access.rowCount) throw new Failure('无权查看此附件', 403);
   }
-  return new Response(await readReceiptFile(id), {
+  const thumbnail = new URL(req.url).searchParams.get('preview') === '1';
+  const bytes = await readReceiptFile(id);
+  const image = thumbnail
+    ? await sharp(bytes, { limitInputPixels: 60000000 })
+        .resize({ width: 400, height: 520, fit: 'inside', withoutEnlargement: true })
+        .webp({ quality: 78 })
+        .toBuffer()
+    : bytes;
+  return new Response(new Uint8Array(image), {
     headers: {
-      'Content-Type': row.mime,
+      'Content-Type': thumbnail ? 'image/webp' : row.mime,
       'Cache-Control': 'private, no-store',
       'X-Content-Type-Options': 'nosniff',
     },
@@ -162,8 +171,10 @@ export async function authorizeImages(images: string[], book: string, user: stri
 export async function cleanupReceipts() {
   return transaction(async c => {
     const rows = (
-      await c.query(`SELECT f.id FROM receipt_files f
-   WHERE f.temporary AND f.created_at < now()-interval '7 days'
+      await c.query(`SELECT f.id FROM receipt_files f LEFT JOIN data_preferences pref ON pref.user_id=f.user_id
+   WHERE f.temporary AND f.created_at < now()-coalesce(pref.temporary_days,7)*interval '1 day'
+   AND NOT EXISTS(SELECT 1 FROM entry_drafts d WHERE d.user_id=f.user_id AND d.book_id=f.book_id AND d.value::text LIKE '%'||f.id::text||'%')
+   AND NOT EXISTS(SELECT 1 FROM personal_entry_records r WHERE r.invoice_file=f.id)
    AND NOT EXISTS(SELECT 1 FROM transaction_receipts r WHERE r.file_id=f.id)
    AND NOT EXISTS(SELECT 1 FROM ai_jobs j WHERE j.status IN ('queued','running') AND j.payload::text LIKE '%'||f.id::text||'%')
    ORDER BY f.created_at LIMIT 100 FOR UPDATE OF f SKIP LOCKED`)

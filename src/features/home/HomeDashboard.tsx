@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from '@/components/ThemeProvider';
 import { useState, type ComponentProps, type ReactNode } from 'react';
 import dynamic from 'next/dynamic';
 import { ChevronRight, Plus } from 'lucide-react';
@@ -69,6 +70,7 @@ export function HomeDashboard({
   onOpen,
 }: Props) {
   const { t: tr } = useI18n();
+  const mask = useMask();
   const home = useHomeSettings(user.id);
   const forecast = useResource<Forecast>(
     home.prefs.forecast || home.prefs.brief ? 'assets/forecast' : null,
@@ -82,7 +84,7 @@ export function HomeDashboard({
   return (
     <>
       <div className={homeStyles.welcome}>
-        <Greeting day={today} name={user.name} book={bookName} readOnly={readOnly} />
+        <Greeting day={today} name={mask(user.name)} book={bookName} readOnly={readOnly} />
         <HomeSettings settings={home} />
       </div>
       <HomeGrid

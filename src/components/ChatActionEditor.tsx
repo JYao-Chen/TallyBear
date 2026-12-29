@@ -1,5 +1,6 @@
 'use client';
 import styles from './ChatActionEditor.module.css';
+import { useMask } from './ThemeProvider';
 import { TextArea, Input, Button } from '@/ui';
 import { EntryInstallmentFields } from './EntryInstallmentFields';
 import { normalizeTransactionTime } from '@/lib/entry-time';
@@ -21,6 +22,7 @@ function StandardActionEditor({
   onSave: (data: Record<string, any>) => Promise<void>;
   onCancel: () => void;
 }) {
+  const mask = useMask();
   const { t } = useI18n(),
     [data, setData] = useState<Record<string, any>>({ ...action.data, targetBook: action.bookId }),
     [options, setOptions] = useState<any>(null),
@@ -142,7 +144,7 @@ function StandardActionEditor({
                   { value: '', label: t('请选择') },
                   ...options.accounts.map((a: any) => ({
                     value: a.id,
-                    label: [a.name, a.suffix].filter(Boolean).join(' · '),
+                    label: [a.name, mask(a.suffix)].filter(Boolean).join(' · '),
                     account: true,
                     accountName: [a.institution, a.name].join(' '),
                   })),

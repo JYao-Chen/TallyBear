@@ -41,7 +41,12 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const locale = deployment().language;
   const config = await checkDeploymentCurrency();
   const flags = (await cookies()).get('tally_display')?.value ?? '';
-  const display = { reduced: flags.includes('r'), still: flags.includes('s'), seasonal: flags.includes('d') };
+  const display = {
+    mask: flags.includes('p'),
+    reduced: flags.includes('r'),
+    still: flags.includes('s'),
+    seasonal: flags.includes('d'),
+  };
   const dark = (await cookies()).get('tally_mode')?.value === 'dark';
   return (
     <html
