@@ -143,4 +143,3 @@ export const followQuerySchema = z.object({
   metric: z.enum(['net_expense', 'income', 'item_amount', 'quantity', 'unit_price']).optional(),
 });
 export type FollowQuery = z.infer<typeof followQuerySchema>;
-export type AskChart = (text: string, focus?: FollowQuery) => void;

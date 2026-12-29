@@ -118,11 +118,12 @@ export async function run({ page, db, uid, book, lang, go, shot, origin }) {
     assert.equal(await search.inputValue(), 'Demo');
     await amount.evaluate(el => el.scrollIntoView({ block: 'center' }));
     await shot('filters-openui');
-    await click('追问这张图', 'Ask about this chart');
-    await page
-      .getByText(/已带入筛选条件|Filters attached/)
-      .first()
-      .waitFor();
+    assert.equal(
+      await page
+        .getByRole('button', { name: /组合视图|追问这张图|Choose panels|Ask about this chart/ })
+        .count(),
+      0,
+    );
   } finally {
     await db.query('delete from finance_conversations where id=$1 and user_id=$2', [id, uid]);
     for (const row of rows)

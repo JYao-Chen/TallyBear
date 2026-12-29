@@ -532,10 +532,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
       showDraftCenter(true);
     });
   }
-  function askAbout(text: string, focus?: import('@/lib/finance-query').FollowQuery) {
-    setChatPrefill({ id: newId(), text, source: 'context', focus });
-    showChat(true);
-  }
   function switchPage(p: string) {
     setPage(p);
   }
@@ -981,21 +977,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                     await refresh();
                     setNotice('已删除，可撤销。');
                   })
-                }
-                onAsk={
-                  page === 'chat' || sideChat
-                    ? undefined
-                    : () => {
-                        const name = books.find(b => b.id === (selected.book_id || book))?.name || '';
-                        setSelected(null);
-                        askAbout(
-                          tr('请在账本「{0}」核对 {1} 的交易 {2}，解释分类和金额，并列出可核对的依据。', [
-                            name,
-                            selected.date,
-                            selected.id,
-                          ]),
-                        );
-                      }
                 }
                 onRelated={id => void loadRecord(selected.book_id || book, id)}
                 onCopy={() => {
@@ -1456,7 +1437,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                         userId={user.id}
                         memory={reportViews}
                         key={page + book + month}
-                        onAsk={askAbout}
                         initialView={page === 'entries' ? 'entries' : 'overview'}
                         book={book}
                         books={books}

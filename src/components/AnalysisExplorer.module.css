@@ -16,7 +16,6 @@
 .filters>* {min-width:0;}
 .filters input {min-width:0;max-width:100%;}
 .wide {grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;}
-.switches{display:grid;gap:14px;}
 .entries{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;}
 .entry.entry{justify-content:space-between;text-align:start;gap:6px;width:100%;min-width:0;padding:8px 2px;white-space:normal;overflow-wrap:anywhere;}
 .entry span:first-child{display:grid;}

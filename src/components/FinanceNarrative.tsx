@@ -47,14 +47,12 @@ export function FinanceNarrative({
   text,
   artifacts,
   book,
-  onAsk,
   source,
   streaming,
 }: {
   source?: import('@/lib/analysis-panels').ViewSource;
   streaming?: boolean;
   book?: string;
-  onAsk?: import('@/lib/finance-query').AskChart;
   text: string;
   artifacts?: Partial<AgentArtifact>;
 }) {
@@ -68,7 +66,6 @@ export function FinanceNarrative({
         saved={views[chart.id]}
         onSaved={(id, view) => changeViews(old => ({ ...old, [id]: view }))}
         streaming={streaming}
-        onAsk={onAsk}
         chart={chart}
       />
     );

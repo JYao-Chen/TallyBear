@@ -40,7 +40,6 @@ type Props = {
   onChanged: () => void;
   onReconcile: () => void;
   onPlans: () => void;
-  onAsk?: import('@/lib/finance-query').AskChart;
   initialView?: 'overview' | 'entries';
 };
 export function SpendingAnalysis(props: Props) {
@@ -358,7 +357,6 @@ export function SpendingAnalysis(props: Props) {
                 {!loading && r && (
                   <div className={s.analysisCharts} role="region" aria-label={tr('分析图表')}>
                     <ExplorableChart
-                      onAsk={props.onAsk}
                       chart={{
                         ...chartBase,
                         id: 'analysis-categories',
@@ -370,7 +368,6 @@ export function SpendingAnalysis(props: Props) {
                       }}
                     />
                     <ExplorableChart
-                      onAsk={props.onAsk}
                       chart={{
                         ...chartBase,
                         id: 'analysis-daily',
@@ -383,7 +380,6 @@ export function SpendingAnalysis(props: Props) {
                     />
                     {income !== 0 && (
                       <ExplorableChart
-                        onAsk={props.onAsk}
                         chart={{
                           ...chartBase,
                           id: 'analysis-income',
@@ -394,52 +390,6 @@ export function SpendingAnalysis(props: Props) {
                           data: r.daily.map(d => ({ name: d.date, value: d.income / 100 })),
                         }}
                       />
-                    )}
-                    {props.onAsk && (
-                      <Button
-                        variant="ghost"
-                        onClick={() =>
-                          props.onAsk?.(
-                            tr(
-                              '请分析 {0} 至 {1} 的净支出变化，{2}，范围为 {3}。{4}列出贡献最大的分类和原始交易。',
-                              [
-                                range.from,
-                                range.to,
-                                tr(basis === 'cashflow' ? '按付款日' : '按归属期'),
-                                mode === 'personal_expense'
-                                  ? tr('我的费用')
-                                  : ids.map(id => props.books.find(b => b.id === id)?.name).join('、'),
-                                [
-                                  filters?.query && tr('关键词 {0}', [filters.query]),
-                                  filters?.categories.length &&
-                                    tr('分类 {0}', [filters.categories.join('、')]),
-                                  filters?.min !== undefined && tr('最低金额 {0}', [money(filters.min)]),
-                                  filters?.max !== undefined && tr('最高金额 {0}', [money(filters.max)]),
-                                  filters?.kind !== 'all' &&
-                                    filters?.kind &&
-                                    tr('交易类型 {0}', [
-                                      tr(
-                                        (
-                                          {
-                                            income: '收入',
-                                            expense: '支出',
-                                            refund: '退款',
-                                            transfer: '转账',
-                                          } as Record<string, string>
-                                        )[filters.kind] || filters.kind,
-                                      ),
-                                    ]),
-                                ]
-                                  .filter(Boolean)
-                                  .join(' · ') + ' ',
-                              ],
-                            ),
-                            filters ? { filters } : undefined,
-                          )
-                        }
-                      >
-                        {tr('请助手分析这段时间')}
-                      </Button>
                     )}
                   </div>
                 )}

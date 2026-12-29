@@ -220,20 +220,6 @@ export function FinanceChat({
     setList(d.conversations);
     setReports(d.reports);
   }
-  function askChart(prompt: string, query?: FollowQuery) {
-    if (
-      restricted &&
-      query &&
-      (query.filters.scope !== 'books' || query.filters.bookIds?.some(id => !restricted.includes(id)))
-    )
-      return setError('超出本次分析范围');
-    setText(prompt);
-    attach(query);
-    setTab('chat');
-    setReport(null);
-    setReplyAction(null);
-    requestAnimationFrame(() => bodyRef.current?.parentElement?.querySelector('textarea')?.focus());
-  }
   function restoreView(records: Turn[], target?: string) {
     attach(undefined);
     const last = records.at(-1)?.artifacts;
@@ -699,7 +685,6 @@ export function FinanceChat({
                   <FinanceNarrative
                     key={report.id}
                     source={{ kind: 'report', book, id: report.id }}
-                    onAsk={askChart}
                     book={book}
                     text={report.content}
                     artifacts={report.artifacts}
@@ -787,7 +772,6 @@ export function FinanceChat({
                       <FinanceNarrative
                         streaming={t.status === 'running'}
                         source={t.status === 'complete' ? { book, id: t.id, kind: 'turn' } : undefined}
-                        onAsk={askChart}
                         book={book}
                         text={t.answer}
                         artifacts={t.artifacts}
