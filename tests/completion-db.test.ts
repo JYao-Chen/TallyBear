@@ -634,3 +634,38 @@ test(
     assert.equal((await api('GET', history, undefined, 200, other)).items.length, 0);
   },
 );
+
+test(
+  'receipt confirmation uses the completed job and honest per-field denominators',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { db, user, api, other, book, wallet } = await fixture();
+    const job = randomUUID(),
+      draft = {
+        recognitionJobId: job,
+        id: randomUUID(),
+        accountId: wallet,
+        date: '2026-10-09',
+        amount: 900,
+        kind: 'expense',
+        category: '餐饮',
+        payee: 'Cafe',
+        lineItems: [],
+        orderId: '',
+      };
+    await db.query(
+      "insert into ai_jobs(id,user_id,kind,book_id,payload,status,result) values($1,$2,'assistant',$3,'{}','complete',$4)",
+      [job, user.id, book, { entries: [draft] }],
+    );
+    await api('POST', 'books/' + book + '/transactions', {
+      entries: [{ ...draft, amount: 800, orderId: 'XXX' }],
+    });
+    const statistics = await api('GET', 'data');
+    assert.deepEqual(statistics.checks, [
+      { field: 'amount', accepted: 0, sample: 1 },
+      { field: 'category', accepted: 1, sample: 1 },
+      { field: 'order', accepted: 0, sample: 1 },
+    ]);
+    assert.deepEqual((await api('GET', 'data', undefined, 200, other)).checks, []);
+  },
+);

@@ -1,3 +1,4 @@
+import { recordRecognitionCheck } from '@/server/recognition-checks';
 import { applyTransactionChange, transactionForAction } from '@/server/transaction-changes';
 import { listPersonalRecords, savePersonalRecord, similarEntries } from '@/server/entry-records';
 import { attachEntryInstallment } from '@/server/entry-installment';
@@ -137,6 +138,7 @@ export const routes: Route[] = [
           z
             .object({
               action: z.enum(['create', 'skip', 'merge']).default('create'),
+              recognitionJobId: uuid.optional(),
               mergeId: uuid.optional(),
               mergeVersion: z.number().int().optional(),
             })
@@ -262,12 +264,18 @@ export const routes: Route[] = [
           if (e.kind === 'refund' && e.refundOf && destination !== book && !created.includes(e.refundOf)) {
             await member(destination, u, true);
             Object.assign(e, await copyEntryReceipts(c, book, destination, u.id, e, copied));
-            added += await insertEntry(c, destination, u.id, e);
+            const inserted = await insertEntry(c, destination, u.id, e);
+            added += inserted;
+            if (inserted && raw.recognitionJobId)
+              await recordRecognitionCheck(c, book, u.id, raw.recognitionJobId, e);
             continue;
           }
           const count = await insertEntry(c, book, u.id, e);
           added += count;
-          if (count) created.push(e.id);
+          if (count) {
+            created.push(e.id);
+            if (raw.recognitionJobId) await recordRecognitionCheck(c, book, u.id, raw.recognitionJobId, e);
+          }
         }
         const groups = new Map<string, Awaited<ReturnType<typeof selectedGroup>>>();
         for (const id of created) {

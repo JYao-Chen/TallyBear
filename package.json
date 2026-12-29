@@ -11,6 +11,7 @@
     "test": "tsx --import ./tests/helpers/css-hooks.mjs --test tests/*.test.ts",
     "test:smoke": "node scripts/test-smoke.mjs",
     "test:db": "node scripts/test-db.mjs",
+    "test:receipts": "node scripts/evaluate-receipts.mjs",
     "db:init": "node scripts/init.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "worker": "tsx scripts/worker.ts",

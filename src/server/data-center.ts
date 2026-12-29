@@ -1,3 +1,4 @@
+import { recognitionChecks } from './recognition-checks';
 import { readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import { z } from 'zod';
@@ -69,7 +70,7 @@ export async function backupStatus(root: string) {
 export async function dataCenter(u: User, offset: number) {
   const cwd = process.cwd();
   const root = path.basename(path.dirname(cwd)) === 'releases' ? path.resolve(cwd, '../..') : cwd;
-  const [prefs, backups, exports, logs, counts] = await Promise.all([
+  const [prefs, backups, exports, logs, counts, checks] = await Promise.all([
     dataPreferences(u.id),
     u.admin ? backupStatus(root) : undefined,
     db.query(
@@ -92,9 +93,11 @@ export async function dataCenter(u: User, offset: number) {
       (SELECT count(*)::int FROM finance_conversations WHERE user_id=$1) chats`,
       [u.id],
     ),
+    recognitionChecks(u.id),
   ]);
   return {
     prefs,
+    checks,
     backups,
     exports: exports.rows,
     events: logs.rows.slice(0, 20),

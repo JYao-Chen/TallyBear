@@ -1,4 +1,5 @@
 'use client';
+import { ReceiptInspector } from './ReceiptInspector';
 import styles from './DraftReview.module.css';
 import { Button, Chip, ConfirmDialog, Money, Sheet } from '@/ui';
 import { QuickEntry } from './QuickEntry';
@@ -16,6 +17,8 @@ import type { CategorySuggestion } from '@/lib/category-learning';
 import { Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
 export type Draft = {
+  marks?: import('@/lib/receipt-marks').ReceiptMark[];
+  recognitionJobId?: string;
   foreign?: import('@/lib/entry-records').ForeignAmount | null;
   installment?: import('@/lib/entry-installment').EntryInstallment | null;
   claimRecipientId?: string | null;
@@ -375,23 +378,7 @@ export function DraftReview({
         >
           <div className={editing.attachmentIds?.length ? styles.compare : undefined}>
             {!!editing.attachmentIds?.length && (
-              <aside className={styles.receipts}>
-                <strong>{tr('本批原图')}</strong>
-                {editing.attachmentIds.map((id, i) => (
-                  <a
-                    key={id}
-                    href={'/api/receipts/' + encodeURIComponent(id)}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                  >
-                    <img
-                      loading="lazy"
-                      src={'/api/receipts/' + encodeURIComponent(id)}
-                      alt={tr('凭证 {0}', [i + 1])}
-                    />
-                  </a>
-                ))}
-              </aside>
+              <ReceiptInspector key={editing.id} files={editing.attachmentIds} marks={editing.marks} />
             )}
             <QuickEntry
               key={editing.id}

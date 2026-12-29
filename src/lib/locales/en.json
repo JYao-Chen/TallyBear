@@ -3490,5 +3490,11 @@
   "暂无已确认的规则记录": "No confirmed rule matches",
   "已手动修正": "Manually corrected",
   "已采用": "Accepted",
-  "ZIP 超出容量上限，请分开下载附件": "ZIP size exceeded. Download the files separately."
+  "ZIP 超出容量上限，请分开下载附件": "ZIP size exceeded. Download the files separately.",
+  "识别结果确认率": "Recognition confirmations",
+  "已入账且未删除的识别草稿中，确认时未改动的字段数与可比较字段数。": "Unchanged fields at confirmation out of comparable fields in active posted drafts.",
+  "在原图中定位": "Find on original",
+  "原图已过期或不可读取": "Image expired or unavailable",
+  "查看原图": "View original",
+  "收起原图": "Hide original"
 }

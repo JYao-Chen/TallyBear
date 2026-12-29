@@ -149,6 +149,8 @@ async function executeScopedJob(job: any) {
         { signal, onDelta: t => emit('delta', t), onStage: s => emit('status', s), checkpoint },
         user.id,
       );
+      if (job.payload.images?.length || job.payload.image)
+        for (const entry of result.entries) entry.recognitionJobId = job.id;
       if (job.payload.intent === 'record' && job.payload.trackIntake) {
         result.intakeSource = {
           text: job.payload.text,

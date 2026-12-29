@@ -1,0 +1,5 @@
+[
+ {"images":["chat-receipt.png"],"amount":1300,"category":"Dining","items":[],"order":null},
+ {"images":["itemized-receipt.png"],"amount":3100,"category":"Dining","items":[["Beef noodles",3600],["Order discount",-500],["Tea (free)",0]],"order":null},
+ {"images":["order-long.png"],"amount":7000,"category":"Dining","items":[["Dish 01",100],["Dish 02",200],["Dish 03",300],["Dish 04",400],["Tea",500],["Tea",500],["Dish 07",700],["Dish 08",800],["Dish 09",900],["Dish 10",1000],["Dish 11",1100],["Dish 12",1200],["Discount",-700]],"order":"LC-20260913-001"}
+]

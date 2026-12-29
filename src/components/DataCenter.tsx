@@ -202,6 +202,28 @@ export default function DataCenter() {
           )}
         </Card>
       )}
+      {!!data.checks.length && (
+        <Card title={t('识别结果确认率')} className={s.log}>
+          <p>{t('已入账且未删除的识别草稿中，确认时未改动的字段数与可比较字段数。')}</p>
+          {data.checks.map(v => (
+            <div className={s.line} key={v.field}>
+              <span>
+                {t(
+                  (
+                    { amount: '金额', items: '商品明细', order: '订单号', category: '分类' } as Record<
+                      string,
+                      string
+                    >
+                  )[v.field],
+                )}
+              </span>
+              <strong>
+                {v.accepted} / {v.sample} · {Math.round((1000 * v.accepted) / v.sample) / 10}%
+              </strong>
+            </div>
+          ))}
+        </Card>
+      )}
       <ModelUsage />
       <Card title={t('操作记录')} className={s.log}>
         {data.events.length ? (
