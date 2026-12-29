@@ -12,7 +12,7 @@ export function CheckboxRow({
   disabled,
   onChange,
 }: {
-  title: string;
+  title: ReactNode;
   description?: string;
   icon?: ReactNode;
   checked: boolean;

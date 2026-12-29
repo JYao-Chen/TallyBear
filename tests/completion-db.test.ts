@@ -339,3 +339,124 @@ test(
     );
   },
 );
+
+test(
+  'activity split versions, amount consistency, personal recommendations and revocation',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { user, other, api, db, book, wallet } = await fixture();
+    const familyId = (await api('POST', 'families', { name: 'Team' })).id;
+    await db.query('insert into family_members(family_id,user_id) values($1,$2)', [familyId, other.id]);
+    const activityId = (
+      await api('POST', 'activities', {
+        name: 'Tour',
+        familyId,
+        startsOn: '2026-02-12',
+        endsOn: '2026-02-18',
+      })
+    ).id;
+    const url = 'activities/' + activityId;
+    const entries = ['13', '17', '27'].map(day => ({
+      id: randomUUID(),
+      kind: 'expense',
+      amount: 400,
+      category: '餐饮',
+      payee: 'City Hotel',
+      accountId: wallet,
+      date: '2026-02-' + day,
+    }));
+    await api('POST', 'books/' + book + '/transactions', { entries });
+    await api('PUT', 'activities/assign', { bookId: book, activityId, transactionId: entries[0].id });
+    const report = await api('GET', url);
+    assert.equal(report.payers[0].amount, 400);
+    assert.equal(report.payers[0].name, user.name);
+    const rule = await api('PUT', url + '/plan', { version: 0, rule: 'Hotel' });
+    const suggestions = await api('GET', url + '/suggestions?book=' + book);
+    assert.equal(suggestions.length, 1);
+    assert.equal(suggestions[0].id, entries[1].id);
+    assert.equal(suggestions[0].rule, true);
+    assert.equal(suggestions[0].similar, true);
+    assert.deepEqual(await api('GET', url + '/suggestions?book=' + book, undefined, 200, other), []);
+    const people = [
+      { name: 'A', paid: 300, weight: 1 },
+      { name: 'B', paid: 100, weight: 1 },
+      { name: 'C', paid: 0, weight: 2 },
+    ];
+    const split = { people, total: 400, mode: 'weight', settled: ['2-0'] };
+    await api('PUT', url + '/plan', { version: rule.version, split: { ...split, settled: ['0-2'] } }, 400);
+    await api('PUT', url + '/plan', { version: rule.version, split: { ...split, total: 399 } }, 409);
+    const saved = await api('PUT', url + '/plan', { version: rule.version, split });
+    assert.deepEqual(saved.split, split);
+    assert.equal(saved.rule, 'Hotel');
+    assert.equal((await api('GET', url + '/plan', undefined, 200, other)).split, null);
+    await api('PUT', url + '/plan', { version: rule.version, split }, 409);
+    await db.query('DELETE FROM family_members WHERE family_id=$1 AND user_id=$2', [familyId, other.id]);
+    await api('GET', url + '/plan', undefined, 404, other);
+  },
+);
+
+test(
+  'family overview excludes pending and confirmed settlements from actionable balances',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { api, user, other, db, book, wallet } = await fixture();
+    const id = (await api('POST', 'families', { name: 'Home' })).id;
+    await db.query('insert into family_members(family_id,user_id) values($1,$2)', [id, other.id]);
+    await db.query("UPDATE books SET kind='shared',family_id=$1 WHERE id=$2", [id, book]);
+    await db.query("insert into members values($1,$2,'editor')", [book, other.id]);
+    const partnerWallet = (await api('POST', 'assets', { name: 'Cash', type: 'cash' }, 200, other)).id;
+    const transactionId = randomUUID();
+    await api('POST', 'books/' + book + '/transactions', {
+      entries: [
+        {
+          id: transactionId,
+          accountId: wallet,
+          payee: 'Shop',
+          category: '餐饮',
+          date: '2026-01-12',
+          amount: 1200,
+          kind: 'expense',
+        },
+      ],
+    });
+    const url = 'family-finance/' + id;
+    const overview = 'family-finance/overview?familyId=' + id + '&from=2026-01-01&to=2026-01-31';
+    await api('POST', url, {
+      operation: 'shares',
+      transactionId,
+      shares: [
+        { userId: user.id, amount: 800 },
+        { userId: other.id, amount: 400 },
+      ],
+    });
+    assert.deepEqual((await api('GET', overview)).due, [
+      { debtor: other.id, creditor: user.id, remaining: 400, pending: 0 },
+    ]);
+    const movement = randomUUID();
+    await api(
+      'POST',
+      url,
+      {
+        operation: 'create',
+        id: movement,
+        sourceId: partnerWallet,
+        kind: 'aa',
+        recipientId: user.id,
+        amount: 250,
+        date: '2026-01-13',
+        expenseId: transactionId,
+      },
+      200,
+      other,
+    );
+    const pending = (await api('GET', overview)).due[0];
+    assert.equal(pending.pending, 250);
+    assert.equal(pending.remaining, 150);
+    assert.equal((await api('GET', url)).expenses[0].shares[1].pending, 250);
+    await api('POST', url, { operation: 'confirm', id: movement, targetId: wallet });
+    assert.equal((await api('GET', overview)).due[0].pending, 0);
+    assert.equal((await api('GET', overview)).due[0].remaining, 150);
+    await db.query('delete from members where book_id=$1 and user_id=$2', [book, other.id]);
+    assert.deepEqual((await api('GET', overview, undefined, 200, other)).due, []);
+  },
+);

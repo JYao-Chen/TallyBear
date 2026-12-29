@@ -1,6 +1,7 @@
 'use client';
 import { downloadReport } from '@/lib/download-report';
-import { SplitPreview } from './SplitPreview';
+import { allocation, type ShareMode } from '@/lib/settlement-preview';
+import { SplitPreview, shareValue, ShareOptions } from './SplitPreview';
 import { FormSelect } from './FormSelect';
 import { participantAvatar } from '@/ui/participantAvatar';
 import {
@@ -79,6 +80,8 @@ export function FamilyFinance({
     [target, setTarget] = useState(''),
     [link, setLink] = useState(''),
     [split, setSplit] = useState<any>(null),
+    [shareMode, pickMode] = useState<ShareMode>('equal'),
+    [weights, setWeights] = useState<Record<string, string>>({}),
     [shares, setShares] = useState<Record<string, string>>({});
   useEffect(() => {
     if (open || split) section.current?.scrollIntoView({ block: 'start', behavior: 'instant' });
@@ -135,6 +138,35 @@ export function FamilyFinance({
     data.wallets.some((a: any) => a.id === source && a.owner_id === userId) &&
     data.wallets.some((a: any) => a.id === target && a.family_id === family);
   const aa = data.expenses.filter((e: any) => e.shares);
+  const assigned = split
+    ? allocation(
+        split.amount,
+        data.people.map((p: { id: string }) => ({
+          paid: p.id === userId ? split.amount : 0,
+          weight: shareValue(
+            shareMode === 'weight' ? (weights[p.id] ?? '1') : (shares[p.id] ?? ''),
+            shareMode,
+          ),
+        })),
+        shareMode,
+      )
+    : null;
+  function createMovement(expense?: { id: string; owner_id: string }) {
+    setDisplayBook(data.defaultBookId);
+    setRequestId(crypto.randomUUID());
+    setKind(expense ? 'aa' : 'transfer');
+    setReceiverType('member');
+    setSource('');
+    setRecipient(expense?.owner_id || '');
+    setTarget('');
+    setLink(expense?.id || '');
+    setError('');
+    setOpen(true);
+  }
+  function outstanding(e: { shares: { userId: string; amount: number; paid: number; pending: number }[] }) {
+    const part = e?.shares?.find(s => s.userId === userId);
+    return part ? Math.max(0, part.amount - part.paid - part.pending) : 0;
+  }
   const filtered = sortDetails<any>(
     data.movements.filter(
       (m: any) =>
@@ -173,21 +205,7 @@ export function FamilyFinance({
             <ArrowLeftRight size={22} />
             {tr('家庭资金往来')}
           </h2>
-          <Button
-            variant="primary"
-            onClick={() => {
-              setDisplayBook(data.defaultBookId);
-              setRequestId(crypto.randomUUID());
-              setKind('transfer');
-              setReceiverType('member');
-              setSource('');
-              setRecipient('');
-              setTarget('');
-              setLink('');
-              setError('');
-              setOpen(true);
-            }}
-          >
+          <Button variant="primary" onClick={() => createMovement()}>
             <Plus size={18} />
             {tr('记一笔往来')}
           </Button>
@@ -216,7 +234,10 @@ export function FamilyFinance({
                 value=""
                 onChange={id => {
                   const e = data.expenses.find((e: any) => e.id === id);
+                  if (!e) return;
                   setSplit(e);
+                  setWeights({});
+                  pickMode(e.shares ? 'fixed' : 'equal');
                   setError('');
                   setShares(
                     Object.fromEntries(
@@ -246,21 +267,30 @@ export function FamilyFinance({
                   </strong>
                   <div>
                     {e.shares.map((s: any) => {
-                      const paid = s.paid || 0;
+                      const paid = s.paid || 0,
+                        pending = s.pending || 0;
                       return (
                         <p key={s.userId}>
                           {data.people.find((p: any) => p.id === s.userId)?.name || tr('原成员')}
                           {tr('：承担 ')}
                           {formatMoney(s.amount)}
                           {s.userId !== e.owner_id &&
-                            tr(' · 已结算 {0} · 待结算 {1}', [
+                            tr(' · 已结算 {0} · 待确认 {1} · 待发起 {2}', [
                               formatMoney(paid),
-                              formatMoney(Math.max(0, s.amount - paid)),
+                              formatMoney(pending),
+                              formatMoney(Math.max(0, s.amount - paid - pending)),
                             ])}
                         </p>
                       );
                     })}
                   </div>
+                  {e.owner_id !== userId &&
+                    outstanding(e) > 0 &&
+                    data.people.some((p: { id: string }) => p.id === e.owner_id) && (
+                      <Button onClick={() => createMovement(e)}>
+                        {tr('发起结算')} <Money value={outstanding(e)} />
+                      </Button>
+                    )}
                 </article>
               )}
             </PagedList>
@@ -572,7 +602,7 @@ export function FamilyFinance({
                       { value: '', label: tr('请选择') },
                       ...(kind === 'aa'
                         ? aa
-                            .filter((e: any) => e.owner_id === recipient)
+                            .filter((e: any) => e.owner_id === recipient && outstanding(e) > 0)
                             .map((e: any) => ({
                               value: e.id,
                               label: (e.title || e.payee) + ' · ' + formatMoney(e.amount),
@@ -595,7 +625,20 @@ export function FamilyFinance({
               )}
               <div className={s.filters}>
                 <Field label={tr('金额')}>
-                  {control => <Input {...control} name="amount" inputMode="decimal" required />}
+                  {control => (
+                    <Input
+                      {...control}
+                      key={kind + link}
+                      name="amount"
+                      defaultValue={
+                        kind === 'aa' && link
+                          ? String(outstanding(aa.find((e: { id: string }) => e.id === link)) / 100)
+                          : ''
+                      }
+                      inputMode="decimal"
+                      required
+                    />
+                  )}
                 </Field>
                 <label>
                   {tr('日期')}
@@ -701,49 +744,50 @@ export function FamilyFinance({
           <p>
             {split.title || split.payee} · {formatMoney(split.amount)}
           </p>
-          <Button
-            variant="secondary"
-            onClick={() => {
-              const base = Math.floor(split.amount / data.people.length);
-              setShares(
-                Object.fromEntries(
-                  data.people.map((p: any, i: number) => [
-                    p.id,
-                    String((base + (i < split.amount % data.people.length ? 1 : 0)) / 100),
-                  ]),
-                ),
-              );
-            }}
-          >
-            {tr('所有成员平均分担')}
-          </Button>
-          {data.people.map((p: any) => (
-            <label key={p.id}>
-              {p.name}
-              <Input
-                inputMode="decimal"
-                value={shares[p.id] || ''}
-                onChange={e => setShares(v => ({ ...v, [p.id]: e.target.value }))}
-              />
-            </label>
+          <ShareOptions mode={shareMode} onChange={pickMode} />
+          {data.people.map((p: { id: string; name: string }, i: number) => (
+            <div className={s.category} key={p.id}>
+              {shareMode === 'equal' ? (
+                <span>{p.name}</span>
+              ) : (
+                <label>
+                  {p.name} · {tr(shareMode === 'fixed' ? '应承担' : '份数')}
+                  <Input
+                    inputMode={shareMode === 'fixed' ? 'decimal' : 'numeric'}
+                    value={shareMode === 'fixed' ? shares[p.id] || '' : (weights[p.id] ?? '1')}
+                    onChange={e => {
+                      const v = e.target.value;
+                      (shareMode === 'fixed' ? setShares : setWeights)(old => ({ ...old, [p.id]: v }));
+                    }}
+                  />
+                </label>
+              )}
+              {assigned && <Money value={assigned.shares[i]} />}
+            </div>
           ))}
+          {!assigned && (
+            <p role="status">
+              {tr(
+                shareMode === 'fixed'
+                  ? '各人承担金额之和必须等于原消费金额'
+                  : '份数用非负整数且不能全部为零。',
+              )}
+            </p>
+          )}
           {error && <p className={s.error}>{error}</p>}
           <Button
-            disabled={busy}
-            onClick={() => {
-              try {
-                save({
-                  operation: 'shares',
-                  transactionId: split.id,
-                  shares: data.people.map((p: any) => ({
-                    userId: p.id,
-                    amount: amountToCents(shares[p.id] || '0'),
-                  })),
-                });
-              } catch (e) {
-                setError((e as Error).message);
-              }
-            }}
+            disabled={busy || !assigned}
+            onClick={() =>
+              assigned &&
+              save({
+                operation: 'shares',
+                transactionId: split.id,
+                shares: data.people.map((p: { id: string }, i: number) => ({
+                  userId: p.id,
+                  amount: assigned.shares[i],
+                })),
+              })
+            }
           >
             {tr('保存分担')}
           </Button>
@@ -874,6 +918,34 @@ export function FamilyOverview({ family, revision }: { family: string; revision:
               <Money value={overview.surplus} tone="signed" />
             </Stat>
           </div>
+          {!!overview.due.length && (
+            <section>
+              <h3>
+                {tr('家庭待结算')} ·{' '}
+                <Money value={overview.due.reduce((n, r) => n + r.remaining + r.pending, 0)} />
+              </h3>
+              <PagedList items={overview.due}>
+                {r => (
+                  <div className={s.category}>
+                    <span>
+                      {overview.contributions.find(p => p.id === r.debtor)?.name || tr('原成员')} →{' '}
+                      {overview.contributions.find(p => p.id === r.creditor)?.name || tr('原成员')}
+                    </span>
+                    {!!r.remaining && (
+                      <span>
+                        {tr('待发起')} <Money value={r.remaining} />
+                      </span>
+                    )}
+                    {!!r.pending && (
+                      <span>
+                        {tr('待确认')} <Money value={r.pending} />
+                      </span>
+                    )}
+                  </div>
+                )}
+              </PagedList>
+            </section>
+          )}
           <div className={s.breakdown}>
             <section>
               <h3>{tr('家庭缴款')}</h3>

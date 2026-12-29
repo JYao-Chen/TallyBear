@@ -32,3 +32,26 @@ export function splitExpense(total: number, people: { paid: number; weight: numb
   }
   return { shares, transfers };
 }
+
+export type ShareMode = 'equal' | 'weight' | 'fixed';
+export type ActivityPart = { name: string; paid: number; weight: number };
+export type ActivitySplit = { total: number; mode: ShareMode; people: ActivityPart[]; settled: string[] };
+export type ActivityPlan = { split: ActivitySplit | null; rule: string; version: number };
+export type ActivitySuggestion = {
+  id: string;
+  date: string;
+  amount: number;
+  title: string;
+  payee: string;
+  category: string;
+  rule: boolean;
+  similar: boolean;
+};
+
+export function allocation(total: number, people: { paid: number; weight: number }[], mode: ShareMode) {
+  if (mode === 'fixed' && people.reduce((sum, x) => sum + x.weight, 0) !== total) return null;
+  return splitExpense(total, mode === 'equal' ? people.map(x => ({ ...x, weight: 1 })) : people);
+}
+export function transferKey(t: { from: number; to: number }) {
+  return t.from + '-' + t.to;
+}

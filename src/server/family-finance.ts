@@ -69,18 +69,23 @@ export async function familyFinance(
           [family, user],
         )
       ).rows;
-      for (const e of expenses) {
-        if (e.shares) {
-          const paid = (
-            await c.query(
-              "SELECT sender_id,sum(amount)::float8 AS paid FROM family_movements WHERE expense_id=$1 AND status='confirmed' GROUP BY sender_id",
-              [e.id],
-            )
-          ).rows;
-          e.shares = e.shares.map((s: any) => ({
-            ...s,
-            paid: paid.find(p => p.sender_id === s.userId)?.paid || 0,
-          }));
+      const assigned = expenses.filter(e => e.shares).map(e => e.id);
+      if (assigned.length) {
+        const { rows } = await c.query(
+          `SELECT expense_id,sender_id,coalesce(sum(amount) FILTER(WHERE status='confirmed'),0)::float8 AS paid,
+         coalesce(sum(amount) FILTER(WHERE status='pending'),0)::float8 AS pending FROM family_movements
+         WHERE expense_id=ANY($1::uuid[]) AND status<>'cancelled' GROUP BY expense_id,sender_id`,
+          [assigned],
+        );
+        const amounts = new Map(
+          rows.map(r => [r.expense_id + '/' + r.sender_id, { paid: r.paid, pending: r.pending }]),
+        );
+        for (const e of expenses) {
+          if (e.shares)
+            e.shares = e.shares.map((s: { userId: string }) => ({
+              ...s,
+              ...(amounts.get(e.id + '/' + s.userId) ?? { paid: 0, pending: 0 }),
+            }));
         }
       }
       const details = (await c.query('SELECT * FROM family_movement_details WHERE user_id=$1', [user])).rows;

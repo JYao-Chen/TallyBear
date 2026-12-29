@@ -290,8 +290,31 @@ export async function familyOverview(user: string, params: URLSearchParams) {
   const categories = expenses
     .filter(r => !r.claimed)
     .map(r => ({ name: r.name as string, amount: Number(r.amount) }));
+  const due = (
+    await db.query<{ debtor: string; creditor: string; remaining: number; pending: number }>(
+      `WITH shares AS (
+       SELECT t.id,a.owner_id AS creditor,(part->>'userId')::uuid AS debtor,(part->>'amount')::bigint AS share
+       FROM family_expense_shares f JOIN transactions t ON t.id=f.transaction_id AND NOT t.deleted
+       JOIN books b ON b.id=t.book_id AND b.family_id=f.family_id
+       JOIN members access ON access.book_id=b.id AND access.user_id=$2
+       JOIN accounts a ON a.id=t.account_id AND a.owner_id=f.created_by
+       CROSS JOIN LATERAL jsonb_array_elements(f.shares) part
+       WHERE f.family_id=$1 AND t.kind='expense' AND a.owner_id<>(part->>'userId')::uuid
+       AND t.date BETWEEN $3 AND $4
+    ), amounts AS (
+       SELECT s.*,COALESCE(sum(v.amount),0) AS assigned,
+         COALESCE(sum(v.amount) FILTER (WHERE v.status='pending'),0) AS pending
+       FROM shares s LEFT JOIN family_movements v ON v.expense_id=s.id AND v.sender_id=s.debtor AND v.status<>'cancelled'
+       GROUP BY s.id,s.creditor,s.debtor,s.share
+    )
+    SELECT debtor,creditor,sum(greatest(share-assigned,0))::float8 AS remaining,sum(pending)::float8 AS pending
+    FROM amounts GROUP BY debtor,creditor HAVING sum(greatest(share-assigned,0)+pending)>0 ORDER BY remaining DESC,debtor,creditor`,
+      [familyId, user, from, to],
+    )
+  ).rows;
   const { summary } = await walletFunds(accounts, from, to);
   return {
+    due,
     contributions,
     categories,
     commonExpense: categories.reduce((n, c) => n + c.amount, 0),

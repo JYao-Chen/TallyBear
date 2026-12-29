@@ -85,7 +85,7 @@ test(
       const [a, b] = [await shape(fresh), await shape(legacy)];
       assert.equal(
         new Set(a.columns.map(c => c.table_name)).size,
-        86,
+        87,
         '迁移后应包含预算周期、信用账单、储蓄目标、同步记录、私有单据、对账批次、账目修改历史、分类规则、操作记录和原有 75 张业务表',
       );
       assert.deepEqual(a.columns, b.columns);

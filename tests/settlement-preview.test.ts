@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { splitExpense } from '../src/lib/settlement-preview';
+import { splitExpense, allocation } from '../src/lib/settlement-preview';
 test('weighted settlement distributes all cents and offsets multiple payers', () => {
   for (const total of [1, 100, 5099, 9999999]) {
     for (const weights of [
@@ -38,4 +38,14 @@ test('weighted settlement distributes all cents and offsets multiple payers', ()
     ]),
     null,
   );
+});
+test('equal, proportional and exact splits retain cents and validate requested totals', () => {
+  const people = [
+    { paid: 400, weight: 100 },
+    { paid: 0, weight: 300 },
+  ];
+  assert.deepEqual(allocation(400, people, 'equal')?.shares, [200, 200]);
+  assert.deepEqual(allocation(400, people, 'weight')?.shares, [100, 300]);
+  assert.deepEqual(allocation(400, people, 'fixed')?.shares, [100, 300]);
+  assert.equal(allocation(400, [{ paid: 400, weight: 1 }, people[1]], 'fixed'), null);
 });

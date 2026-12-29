@@ -17,6 +17,8 @@ public /health GET POST PUT PATCH DELETE
 public /login POST
 user /activities GET POST PUT PATCH DELETE
 user /activities/:id GET
+user /activities/:id/plan GET PUT
+user /activities/:id/suggestions GET
 user /activities/assign PUT
 user /activities/entry GET
 user /assistant-actions GET

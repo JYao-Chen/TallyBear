@@ -1,5 +1,6 @@
 'use client';
 import { downloadReport } from '@/lib/download-report';
+import { ActivitySuggestions } from './ActivitySuggestions';
 import { SplitPreview } from './SplitPreview';
 import s from './ActivitiesPage.module.css';
 import { Button, Card, ConfirmDialog, EmptyState, Input, Money, Segmented, Sheet, TextArea } from '@/ui';
@@ -43,6 +44,7 @@ type ActivityReport = {
   activity: Activity;
   rows: ActivityRow[];
   totals: { count: number; income: number; expense: number; refund: number };
+  payers: { name: string; amount: number }[];
   categories: Breakdown[];
   wallets: Breakdown[];
   books: Breakdown[];
@@ -583,7 +585,12 @@ export function ActivitiesPage({
               <div className={s.activityActions}>
                 {summary && (
                   <>
-                    <SplitPreview key={activity.id} total={net} />
+                    <SplitPreview
+                      key={activity.id}
+                      total={net}
+                      activity={activity.id}
+                      payers={summary.payers}
+                    />
                     <Button
                       variant="ghost"
                       size="sm"
@@ -666,11 +673,24 @@ export function ActivitiesPage({
                 </strong>
               </div>
             </div>
-            <small>
-              {tr(
-                '只统计你有权访问的账本记录。家庭成员可共同记账，但私人账本不会自动共享；退款冲减支出，转账不计收支。',
-              )}
-            </small>
+            {activity.budget != null && activity.budget > 0 && (
+              <progress
+                className={s.budgetTrack}
+                max={activity.budget}
+                value={Math.max(0, net)}
+                aria-label={tr('活动预算使用进度')}
+              />
+            )}
+            {!!summary?.payers.length && (
+              <div className={s.payers}>
+                <strong>{tr('垫付明细')}</strong>
+                {summary.payers.map((p, i) => (
+                  <span key={i}>
+                    {p.name} <Money value={p.amount} />
+                  </span>
+                ))}
+              </div>
+            )}
           </Card>
           <div className={s.activityChartGrid}>
             <BreakdownBars
@@ -991,6 +1011,14 @@ export function ActivitiesPage({
                   ))}
               </FormSelect>
             </label>
+            <ActivitySuggestions
+              key={selected + sourceBook}
+              activity={selected}
+              book={sourceBook}
+              revision={revision}
+              busy={busy}
+              onAccept={assign}
+            />
             <label>
               {tr('搜索交易')}
               <Input

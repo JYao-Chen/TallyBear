@@ -243,6 +243,11 @@ export async function activityReport(user: string, id: string, params: URLSearch
  SELECT json_build_object('rows',(SELECT COALESCE(json_agg(${publicPageRow}),'[]'::json) FROM page),
  'totals',(SELECT json_build_object('count',count(*),'income',COALESCE(sum(matched_amount) FILTER (WHERE kind='income'),0),'expense',COALESCE(sum(matched_amount) FILTER (WHERE kind='expense'),0),'refund',COALESCE(sum(matched_amount) FILTER (WHERE kind='refund'),0)) FROM matched),
  'categories',(SELECT COALESCE(json_agg(x ORDER BY x.amount DESC),'[]'::json) FROM (SELECT p->>'category' AS category,sum(${signedCategoryAmount})::bigint AS amount FROM matched CROSS JOIN LATERAL jsonb_array_elements(category_parts) p WHERE kind IN ('expense','refund') GROUP BY 1) x),
+ 'payers',(SELECT COALESCE(json_agg(x ORDER BY x.amount DESC),'[]'::json) FROM (
+    SELECT COALESCE(u.name,m.account_name) AS name,sum(CASE WHEN m.kind='refund' THEN -m.matched_amount ELSE m.matched_amount END)::bigint AS amount
+    FROM matched m LEFT JOIN users u ON u.id=m.account_owner WHERE m.kind IN ('expense','refund')
+    GROUP BY COALESCE(m.account_owner,m.account_id),COALESCE(u.name,m.account_name)
+ ) x),
  'wallets',(SELECT COALESCE(json_agg(x ORDER BY x.amount DESC),'[]'::json) FROM (SELECT account_id AS id,account_name AS name,sum(CASE WHEN kind='refund' THEN -matched_amount ELSE matched_amount END)::bigint AS amount FROM matched WHERE kind IN ('expense','refund') GROUP BY account_id,account_name) x),
  'books',(SELECT COALESCE(json_agg(x ORDER BY x.amount DESC),'[]'::json) FROM (SELECT book_id AS id,book_name AS name,sum(CASE WHEN kind='refund' THEN -matched_amount ELSE matched_amount END)::bigint AS amount FROM matched WHERE kind IN ('expense','refund') GROUP BY book_id,book_name) x),
  'daily',(SELECT COALESCE(json_agg(x ORDER BY x.date),'[]'::json) FROM (SELECT date,sum(CASE WHEN kind='refund' THEN -matched_amount WHEN kind='expense' THEN matched_amount ELSE 0 END)::bigint AS amount FROM matched GROUP BY date) x)) AS report`,
