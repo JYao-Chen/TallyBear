@@ -1,33 +1,44 @@
 'use client';
-import { lazy, Suspense, useState } from 'react';
+import { Component, lazy, Suspense, useState, type ReactNode } from 'react';
 import { ListFilter } from 'lucide-react';
 import { Button } from '@/ui';
-import type { ChartArtifact } from '@/server/finance-agent';
+import type { InteractiveProps } from '@/features/analysis/explorer';
+import { AskAboutChart } from '@/features/analysis/AskAboutChart';
 import { FinanceChart } from './InteractiveFinanceChart';
 import { useI18n } from './LanguageProvider';
 import s from './AnalysisExplorer.module.css';
+class ChartBoundary extends Component<{ children: ReactNode; fallback: ReactNode }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    return this.state.failed ? this.props.fallback : this.props.children;
+  }
+}
 const Explorer = lazy(() => import('./AnalysisExplorer'));
 
-export function ExplorableChart({
-  chart,
-  onAsk,
-}: {
-  chart: ChartArtifact;
-  onAsk?: import('@/lib/finance-query').AskChart;
-}) {
+export function ExplorableChart(props: InteractiveProps) {
+  const { chart, onAsk } = props;
   const { t } = useI18n();
-  const [expanded, setExpanded] = useState(!!chart.panels?.length);
+  const [expanded, setExpanded] = useState(!!props.saved || !!chart.panels?.length);
   const plot = <FinanceChart chart={chart} />;
-  if (!chart.data.length) return plot;
+  if (!chart.data.length && !chart.filters) return plot;
   return (
     <div className={s.explorable}>
       {expanded ? (
-        <Suspense fallback={plot}>
-          <Explorer
-            key={chart.id}
-            chart={{ ...chart, panels: chart.panels?.length ? chart.panels : ['table', 'scenario'] }}
-          />
-        </Suspense>
+        <ChartBoundary key={chart.id} fallback={plot}>
+          <Suspense fallback={plot}>
+            <Explorer
+              {...props}
+              key={chart.id}
+              chart={{
+                ...chart,
+                panels: chart.panels?.length ? chart.panels : ['filters', 'table', 'scenario'],
+              }}
+            />
+          </Suspense>
+        </ChartBoundary>
       ) : (
         plot
       )}
@@ -39,33 +50,7 @@ export function ExplorableChart({
             ? t('查看数据与支出模拟')
             : t('查看数据表')}
       </Button>
-      {onAsk && chart.filters && (
-        <Button
-          size="sm"
-          variant="ghost"
-          onClick={() =>
-            onAsk(
-              t('继续分析「{0}」从 {1} 到 {2} 的数据，并给出可核对的交易。', [
-                chart.title,
-                chart.from,
-                chart.to,
-              ]),
-              {
-                filters: {
-                  ...chart.filters!,
-                  from: chart.from,
-                  to: chart.to,
-                  bookIds: chart.books ?? chart.filters!.bookIds,
-                },
-                metric: chart.metric,
-                dimension: chart.dimension as import('@/lib/finance-query').FinanceDimension,
-              },
-            )
-          }
-        >
-          {t('追问这张图')}
-        </Button>
-      )}
+      {!expanded && <AskAboutChart chart={chart} onAsk={onAsk} />}
     </div>
   );
 }

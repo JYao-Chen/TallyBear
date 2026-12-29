@@ -76,7 +76,7 @@ export async function existingEntries(
     : entries.filter(e => e.kind === 'refund' && e.payee).map(e => e.payee.toLowerCase().replace(/\s/g, ''));
   return (
     await db.query(
-      `SELECT id,kind,amount::float8 AS amount,to_char(date,'YYYY-MM-DD') AS date,payee,
+      `SELECT id,book_id,kind,amount::float8 AS amount,to_char(date,'YYYY-MM-DD') AS date,payee,
         account_id AS "accountId",external_id AS "externalId",order_id AS "orderId",platform,
         occurred_at AS "occurredAt",product,category,note,version
        FROM (

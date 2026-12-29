@@ -1,7 +1,8 @@
 'use client';
 import { chatVisibleText } from '@/lib/chat-visible-text';
 import { useI18n } from './LanguageProvider';
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
+const TaskPanels = lazy(() => import('@/features/analysis/TaskPanels'));
 import type { ThinkingBlock } from '@/lib/thinking';
 import ReactMarkdown from 'react-markdown';
 import remarkGfm from 'remark-gfm';
@@ -47,13 +48,31 @@ export function FinanceNarrative({
   artifacts,
   book,
   onAsk,
+  source,
+  streaming,
 }: {
+  source?: import('@/lib/analysis-panels').ViewSource;
+  streaming?: boolean;
   book?: string;
   onAsk?: import('@/lib/finance-query').AskChart;
   text: string;
   artifacts?: Partial<AgentArtifact>;
 }) {
   const { t: tr, locale } = useI18n();
+  const [views, changeViews] = useState(artifacts?.views || {});
+  function renderChart(chart: ChartArtifact) {
+    return (
+      <ExplorableChart
+        key={chart.id}
+        source={source}
+        saved={views[chart.id]}
+        onSaved={(id, view) => changeViews(old => ({ ...old, [id]: view }))}
+        streaming={streaming}
+        onAsk={onAsk}
+        chart={chart}
+      />
+    );
+  }
   const charts = (artifacts?.charts || []).map(c => {
       const tool = artifacts?.tools?.find(t => (t.result as any)?.id === c.id);
       return {
@@ -102,13 +121,18 @@ export function FinanceNarrative({
           ))}
         </details>
       ) : null}
-      {artifacts?.reconciliation && <StatementReconciliation result={artifacts.reconciliation} />}{' '}
+      {artifacts?.reconciliation && (
+        <Suspense fallback={<StatementReconciliation result={artifacts.reconciliation} />}>
+          <TaskPanels result={artifacts.reconciliation} images={artifacts.images} streaming={streaming} />
+        </Suspense>
+      )}{' '}
       {pieces.map((part, i) => {
         const id = part.match(/^\[\[chart:([^\]]+)\]\]$/)?.[1],
           chart = charts.find(c => c.id === id);
+        if (chart && used.has(chart.id)) return null;
         if (chart) {
           used.add(chart.id);
-          return <ExplorableChart onAsk={onAsk} key={i} chart={chart} />;
+          return renderChart(chart);
         }
         return (
           <ReactMarkdown
@@ -124,11 +148,7 @@ export function FinanceNarrative({
           </ReactMarkdown>
         );
       })}
-      {charts
-        .filter(c => !used.has(c.id))
-        .map(c => (
-          <ExplorableChart onAsk={onAsk} key={c.id} chart={c} />
-        ))}
+      {charts.filter(c => !used.has(c.id)).map(renderChart)}
     </div>
   );
 }

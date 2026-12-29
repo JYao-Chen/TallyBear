@@ -1,3 +1,4 @@
+import { financeDimensions } from '@/lib/finance-query';
 import { statements, changeStatement } from '@/server/statement-batches';
 import { recordingDate } from '@/lib/entry-time';
 import { recurringCandidates, type Charge } from '@/lib/recurring';
@@ -103,7 +104,13 @@ export const routes: Route[] = [
       for (const id of ids) await member(id, u);
       if (metric && ['item_amount', 'unit_price', 'quantity'].includes(metric))
         return NextResponse.json(
-          await itemReport(ids, p, u.id, metric as 'item_amount' | 'unit_price' | 'quantity'),
+          await itemReport(
+            ids,
+            p,
+            u.id,
+            metric as 'item_amount' | 'unit_price' | 'quantity',
+            z.enum(financeDimensions).parse(p.get('dimension') || 'product'),
+          ),
         );
       if (p.get('scope') === 'personal_wallet') return NextResponse.json(await personalWalletReport(u.id, p));
       if (p.get('scope') === 'personal_expense')

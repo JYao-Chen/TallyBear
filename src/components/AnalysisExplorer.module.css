@@ -11,3 +11,15 @@
 @container (max-width:300px){
   .controls {grid-template-columns:minmax(0,1fr);}
 }
+.explorable {container-type:inline-size;}
+.filters {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:10px;padding:14px;border-radius:var(--radius-card);background:var(--surface-sunk);}
+.filters>* {min-width:0;}
+.filters input {min-width:0;max-width:100%;}
+.wide {grid-column:1/-1;display:flex;gap:8px;flex-wrap:wrap;align-items:baseline;}
+.switches{display:grid;gap:14px;}
+.entries{display:grid;grid-template-columns:minmax(0,1fr);gap:6px;}
+.entry.entry{justify-content:space-between;text-align:start;gap:6px;width:100%;min-width:0;padding:8px 2px;white-space:normal;overflow-wrap:anywhere;}
+.entry span:first-child{display:grid;}
+.entry small{font-size:var(--text-sm);color:var(--muted);}
+.product{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;}
+@container(max-width:346px){.filters{grid-template-columns:minmax(0,1fr);}.wide{align-items:start;}}

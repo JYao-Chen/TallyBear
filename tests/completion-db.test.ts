@@ -768,3 +768,108 @@ test(
       await assert.rejects(use(tool, {}), /只读/);
   },
 );
+
+test(
+  'OpenUI uses verified totals, rejects a forged view and retains useful content after interruption',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { api, user, other, book, wallet, db } = await fixture();
+    const { executeFinanceTool, runFinanceAgent } = await import('../src/server/finance-agent');
+    const ctx = {
+      book,
+      user,
+      images: [],
+      signal: new AbortController().signal,
+      analysisBooks: [book],
+      restricted: true,
+    };
+    const { id } = await api('POST', 'books/' + book + '/chat', { operation: 'create' });
+    const transaction = {
+      id: randomUUID(),
+      amount: 1789,
+      date: '2026-05-02',
+      payee: 'Food',
+      category: '餐饮',
+      accountId: wallet,
+      kind: 'expense',
+    };
+    await api('POST', 'books/' + book + '/transactions', { entries: [transaction] });
+    const args = {
+      dimension: 'category',
+      from: '2026-05-01',
+      to: '2026-05-31',
+      title: 'Verified',
+      type: 'bar',
+      panels: ['filters', 'unknown()', 'summary', 'details', 'scenario', 'summary'],
+    };
+    const chart = await executeFinanceTool('draw_chart', args, ctx, { charts: [], tools: [], drafts: [] });
+    assert.deepEqual(chart.panels, ['filters', 'summary', 'details', 'scenario']);
+    assert.equal(chart.data[0].value, 17.89);
+    const turn = randomUUID(),
+      url = 'books/' + book + '/chat';
+    await db.query(
+      "INSERT INTO finance_turns(id,conversation_id,question,answer,artifacts,status) VALUES($1,$2,'Check','Answer',$3,'complete')",
+      [turn, id, { charts: [chart], tools: [], drafts: [] }],
+    );
+    await db.query("INSERT INTO members VALUES($1,$2,'viewer')", [book, other.id]);
+    const request = {
+      operation: 'save_view',
+      id: turn,
+      kind: 'turn',
+      chart: chart.id,
+      view: { panels: ['table'], saving: 50 },
+    };
+    await api('POST', url, request, 404, other);
+    await api('POST', url, { ...request, chart: randomUUID() }, 404);
+    await api(
+      'POST',
+      url,
+      { ...request, view: { ...request.view, data: [{ name: 'invalid', value: 9999 }] } },
+      400,
+    );
+    await api('POST', url, request);
+    const current = (await api('GET', url + '?id=' + id)).turns[0].artifacts;
+    assert.equal(current.charts[0].data[0].value, 17.89);
+    assert.equal(current.views[chart.id].saving, 50);
+    const report = (await api('POST', url, { operation: 'save_report', turnId: turn, title: 'Plan' })).id;
+    await api('POST', url, { ...request, id: report, kind: 'report', view: { panels: ['trend'] } });
+    assert.deepEqual((await api('GET', url)).reports[0].artifacts.views[chart.id].panels, ['trend']);
+    let calls = 0;
+    const events: string[] = [];
+    await assert.rejects(
+      runFinanceAgent(
+        {
+          ...ctx,
+          question: 'monthly categories',
+          month: '2026-05',
+          history: [],
+          emit: event => events.push(event),
+        },
+        async (_messages, tools) => {
+          assert.ok(!JSON.stringify(tools).includes('search_system'));
+          if (calls++) throw new Error('Interrupted');
+          return {
+            model: 'local fixture',
+            message: {
+              role: 'assistant',
+              content: 'Read the chart',
+              tool_calls: [
+                {
+                  id: 'a',
+                  type: 'function',
+                  function: { name: 'draw_chart', arguments: JSON.stringify(args) },
+                },
+              ],
+            },
+          };
+        },
+      ),
+      (error: any) => {
+        assert.ok(events.includes('tool_result'));
+        assert.equal(error.partial.artifacts.charts[0].data[0].value, 17.89);
+        assert.equal(error.partial.text, 'Read the chart');
+        return true;
+      },
+    );
+  },
+);

@@ -1,23 +1,37 @@
 'use client';
-import { createContext, useContext, useState } from 'react';
+import { useState } from 'react';
 import { createLibrary, defineComponent, Renderer, useRenderNode } from '@openuidev/react-lang';
 import { z } from 'zod/v4';
 import Papa from 'papaparse';
 import { Download } from 'lucide-react';
 import { analysisProgram } from '@/lib/analysis-panels';
-import type { ChartArtifact } from '@/server/finance-agent';
+import {
+  ExplorerContext,
+  useExplorer,
+  useExplorerState,
+  type InteractiveProps,
+} from '@/features/analysis/explorer';
+import { AnalysisTools, ParametersView } from '@/features/analysis/AnalysisTools';
+import {
+  SeriesView,
+  CompareView,
+  TotalsView,
+  DigestView,
+  EvidenceView,
+  ProductsView,
+} from '@/features/analysis/ReportPanels';
+import { amountToCents } from '@/server/model';
 import { Button, Input, Money, Select } from '@/ui';
 import { FinanceChart } from './InteractiveFinanceChart';
+import { AskAboutChart } from '@/features/analysis/AskAboutChart';
 import { PagedList } from './PagedList';
 import { useI18n } from './LanguageProvider';
 import s from './AnalysisExplorer.module.css';
 
-const Chart = createContext<ChartArtifact | null>(null);
 function BreakdownView() {
-  const chart = useContext(Chart)!;
+  const { chart, view, update } = useExplorer();
   const { t, locale } = useI18n();
-  const [q, setQuery] = useState('');
-  const [order, setOrder] = useState('original');
+  const { search: q, order } = view;
   const rows = chart.data.filter(row => row.name.toLowerCase().includes(q.trim().toLowerCase()));
   if (order !== 'original') rows.sort((a, b) => (order === 'desc' ? b.value - a.value : a.value - b.value));
   function download() {
@@ -41,9 +55,14 @@ function BreakdownView() {
           aria-label={t('筛选数据点')}
           placeholder={t('筛选数据点')}
           value={q}
-          onChange={e => setQuery(e.target.value)}
+          maxLength={200}
+          onChange={e => update({ search: e.target.value })}
         />
-        <Select aria-label={t('数值排序')} value={order} onChange={e => setOrder(e.target.value)}>
+        <Select
+          aria-label={t('数值排序')}
+          value={order}
+          onChange={e => update({ order: e.target.value as typeof order })}
+        >
           <option value="original">{t('原顺序')}</option>
           <option value="desc">{t('从高到低')}</option>
           <option value="asc">{t('从低到高')}</option>
@@ -72,12 +91,31 @@ function BreakdownView() {
   );
 }
 function ScenarioView() {
-  const chart = useContext(Chart)!;
+  const { chart, view, update } = useExplorer();
   const { t } = useI18n();
   const points = chart.data.filter(p => p.value > 0);
-  const [index, select] = useState(0),
-    [rate, setRate] = useState(10);
-  const point = points[index] || points[0];
+  const [income, setIncome] = useState(view.income === undefined ? '' : String(view.income / 100));
+  const [extra, setExtra] = useState(view.extra === undefined ? '' : String(view.extra / 100));
+  const [invalid, flag] = useState(false);
+  function adjust(income: string, extra: string) {
+    setIncome(income);
+    setExtra(extra);
+    try {
+      update({
+        income: income ? amountToCents(income) : undefined,
+        extra: extra ? amountToCents(extra) : undefined,
+      });
+      flag(false);
+    } catch {
+      flag(true);
+    }
+  }
+  const rate = view.saving;
+  const index = Math.max(
+    0,
+    points.findIndex(p => p.name === view.point),
+  );
+  const point = points[index];
   if (!point) return null;
   const cents = Math.round(point.value * 100);
   const saved = Math.round((cents * rate) / 100);
@@ -89,8 +127,10 @@ function ScenarioView() {
           size="sm"
           variant="ghost"
           onClick={() => {
-            select(0);
-            setRate(10);
+            update({ point: undefined, saving: 10, income: undefined, extra: undefined });
+            setIncome('');
+            setExtra('');
+            flag(false);
           }}
         >
           {t('重置')}
@@ -99,7 +139,7 @@ function ScenarioView() {
       <Select
         aria-label={t('选择模拟项目')}
         value={String(index)}
-        onChange={e => select(Number(e.target.value))}
+        onChange={e => update({ point: points[Number(e.target.value)].name })}
       >
         {points.map((p, i) => (
           <option key={i} value={i}>
@@ -115,7 +155,7 @@ function ScenarioView() {
           max="100"
           step="1"
           value={rate}
-          onChange={e => setRate(Number(e.target.value))}
+          onChange={e => update({ saving: Number(e.target.value) })}
         />
       </label>
       <div className={s.row}>
@@ -130,6 +170,33 @@ function ScenarioView() {
           {t('可节省')} <Money value={saved} />
         </strong>
       </div>
+      <div className={s.controls}>
+        <label>
+          {t('预计收入')}
+          <Input inputMode="decimal" value={income} onChange={e => adjust(e.target.value, extra)} />
+        </label>
+        <label>
+          {t('额外购买')}
+          <Input inputMode="decimal" value={extra} onChange={e => adjust(income, e.target.value)} />
+        </label>
+      </div>
+      {invalid ? (
+        <p role="alert">{t('请输入有效金额')}</p>
+      ) : (
+        view.income !== undefined && (
+          <div className={s.row}>
+            <strong>{t('模拟结余')}</strong>
+            <Money
+              value={
+                view.income -
+                Math.round(chart.data.reduce((sum, p) => sum + p.value, 0) * 100) +
+                saved -
+                (view.extra ?? 0)
+              }
+            />
+          </div>
+        )
+      )}
     </section>
   );
 }
@@ -139,7 +206,10 @@ const Plot = defineComponent({
   description: 'Verified financial chart',
   props: z.object({}),
   component: function PlotView() {
-    return <FinanceChart chart={useContext(Chart)!} />;
+    const { chart, resource, view } = useExplorer();
+    return view.range && !resource.data ? null : (
+      <FinanceChart key={JSON.stringify(view.range)} chart={chart} />
+    );
   },
 });
 const Breakdown = defineComponent({
@@ -154,34 +224,120 @@ const Savings = defineComponent({
   props: z.object({}),
   component: ScenarioView,
 });
+const Parameters = defineComponent({
+  name: 'Parameters',
+  description: 'Scoped query parameters',
+  props: z.object({}),
+  component: ParametersView,
+});
+const Totals = defineComponent({
+  name: 'Totals',
+  description: 'Verified totals',
+  props: z.object({}),
+  component: TotalsView,
+});
+const Trend = defineComponent({
+  name: 'Trend',
+  description: 'Time series',
+  props: z.object({}),
+  component: () => <SeriesView group="trend" />,
+});
+const Comparison = defineComponent({
+  name: 'Comparison',
+  description: 'Compare prior period',
+  props: z.object({}),
+  component: CompareView,
+});
+const Distribution = defineComponent({
+  name: 'Distribution',
+  description: 'Category distribution',
+  props: z.object({}),
+  component: () => <SeriesView group="distribution" />,
+});
+const Entries = defineComponent({
+  name: 'Entries',
+  description: 'Entry evidence',
+  props: z.object({}),
+  component: EvidenceView,
+});
+const Products = defineComponent({
+  name: 'Products',
+  description: 'Price comparison',
+  props: z.object({}),
+  component: ProductsView,
+});
+const Digest = defineComponent({
+  name: 'Digest',
+  description: 'Adaptive period review',
+  props: z.object({}),
+  component: DigestView,
+});
 const Analysis = defineComponent({
   name: 'Analysis',
   description: 'Financial report',
-  props: z.object({ children: z.array(z.union([Plot.ref, Breakdown.ref, Savings.ref])) }),
+  props: z.object({
+    children: z.array(
+      z.union([
+        Plot.ref,
+        Breakdown.ref,
+        Savings.ref,
+        Parameters.ref,
+        Totals.ref,
+        Trend.ref,
+        Comparison.ref,
+        Distribution.ref,
+        Entries.ref,
+        Products.ref,
+        Digest.ref,
+      ]),
+    ),
+  }),
   component: function AnalysisView({ props }) {
     const render = useRenderNode();
     return <div className={s.explorer}>{render(props.children)}</div>;
   },
 });
 export const analysisLibrary = createLibrary({
-  components: [Analysis, Plot, Breakdown, Savings],
+  components: [
+    Analysis,
+    Plot,
+    Breakdown,
+    Savings,
+    Parameters,
+    Totals,
+    Trend,
+    Comparison,
+    Distribution,
+    Entries,
+    Products,
+    Digest,
+  ],
   root: 'Analysis',
 });
-export default function AnalysisExplorer({ chart }: { chart: ChartArtifact }) {
+
+export default function AnalysisExplorer(props: InteractiveProps) {
   const [failed, setFailed] = useState(false);
-  const program = analysisProgram(chart.panels ?? [], chart.metric === 'net_expense');
+  const state = useExplorerState(props);
+  const { chart, panels, view, resource } = state;
+  const waiting = !!view.range && !resource.data;
+  const program = analysisProgram(
+    waiting ? panels.filter(p => p === 'filters') : panels,
+    chart.metric === 'net_expense',
+  );
   return failed ? (
-    <FinanceChart chart={chart} />
+    <FinanceChart chart={props.chart} />
   ) : (
-    <Chart.Provider value={chart}>
+    <ExplorerContext.Provider value={state}>
+      <AnalysisTools />
       <Renderer
         response={program}
         library={analysisLibrary}
-        isStreaming={false}
+        isStreaming={!!props.streaming}
         onError={errors => {
           if (errors.length) setFailed(true);
         }}
       />
-    </Chart.Provider>
+      {!waiting && <AskAboutChart chart={chart} onAsk={props.onAsk} />}
+    </ExplorerContext.Provider>
   );
 }

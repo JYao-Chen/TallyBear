@@ -1,3 +1,4 @@
+import { viewSchema } from '@/lib/analysis-panels';
 import { followQuerySchema } from '@/lib/finance-query';
 import { mayReuseTurn } from '@/lib/chat-context';
 import { confirmChatAction, actionOptions } from './chat-actions';
@@ -68,12 +69,33 @@ export async function financeChat(
       'delete',
       'send',
       'save_report',
+      'save_view',
       'edit_report',
       'delete_report',
     ])
     .parse(body.operation);
   if (op === 'confirm_action' || op === 'cancel_action' || op === 'edit_action')
     return confirmChatAction(book, u, body);
+  if (op === 'save_view') {
+    const input = z
+      .object({ id: uuid, chart: uuid, kind: z.enum(['turn', 'report']), view: viewSchema })
+      .parse(body);
+    // The client can store only presentation choices on an existing chart.
+    // All evidence is re-read via authorized report routes when filters change.
+    const target = input.kind === 'turn' ? 'finance_turns' : 'finance_reports';
+    const access =
+      input.kind === 'turn'
+        ? "document.status='complete' AND document.conversation_id IN(SELECT id FROM finance_conversations WHERE user_id=$4)"
+        : 'document.user_id=$4';
+    const changed = await db.query(
+      `UPDATE ${target} AS document
+      SET artifacts=jsonb_set(document.artifacts,'{views}',coalesce(document.artifacts->'views','{}'::jsonb)||jsonb_build_object($1::text,$2::jsonb))
+      WHERE document.id=$3 AND ${access} AND document.artifacts->'charts' @> jsonb_build_array(jsonb_build_object('id',$1::text))`,
+      [input.chart, input.view, input.id, u.id],
+    );
+    if (!changed.rowCount) throw new Failure('图表不存在或当前无法保存', 404);
+    return { ok: true };
+  }
   if (op === 'create') {
     const id = randomUUID();
     await db.query('INSERT INTO finance_conversations(id,book_id,user_id,title) VALUES($1,$2,$3,$4)', [

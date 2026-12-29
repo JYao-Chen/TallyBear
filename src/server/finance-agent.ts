@@ -1,4 +1,4 @@
-import { analysisPanels, type AnalysisPanel } from '@/lib/analysis-panels';
+import { analysisPanels, verifiedPanels, type AnalysisView, type AnalysisPanel } from '@/lib/analysis-panels';
 import { itemCategoryInstructions } from '@/lib/item-categories';
 import { operationCatalog, runOperation } from './assistant-operations';
 import { applyPersonalPreferences } from './personal-preferences';
@@ -43,6 +43,7 @@ import { Annotation, StateGraph, START, END } from '@langchain/langgraph';
 import { member, type User } from './access';
 export type ChartArtifact = {
   panels?: AnalysisPanel[];
+  reportKind?: FinanceQuery['kind'];
   valueLabel?: string;
   dimension?: string;
   books?: string[];
@@ -59,6 +60,7 @@ export type ChartArtifact = {
   data: { name: string; value: number }[];
 };
 export type AgentArtifact = {
+  views?: Record<string, AnalysisView>;
   restricted?: boolean;
   includePrior?: boolean;
   links?: { title: string; page?: string; helpId?: string; downloadUrl?: string }[];
@@ -550,9 +552,9 @@ export const financeTools = [
       panels: {
         type: 'array',
         items: { type: 'string', enum: [...analysisPanels] },
-        maxItems: 2,
+        maxItems: analysisPanels.length,
         description:
-          'Optional interactive panels in display order. table: compare or filter points. scenario: simulate percentage cuts to a net expense, only for spending scenarios.',
+          'Choose only relevant interactive panels. filters: edit dates, amount and categories; summary: totals; table: sort/search; trend: timeline; distribution: by category; compare: previous period; details: transactions; product: unit prices, stores and order evidence; report: adaptive period review; scenario: change income, purchase and saving parameters. Use filters and report for a monthly review.',
       },
       metric: { type: 'string', enum: ['net_expense', 'income', 'item_amount', 'unit_price', 'quantity'] },
       title: { type: 'string' },
@@ -1216,6 +1218,7 @@ export async function executeFinanceTool(
     query.basis = 'cashflow';
     params.set('basis', 'cashflow');
   }
+  const reportKind = query.kind;
   if (name === 'draw_chart') {
     query.kind = chartKind(query.kind, metric === 'income');
     params.set('kind', query.kind);
@@ -1263,7 +1266,7 @@ export async function executeFinanceTool(
       .object({
         type: z.enum(['bar', 'line', 'pie']),
         title: z.string().min(1).max(80),
-        panels: z.array(z.enum(analysisPanels)).max(2).optional(),
+        panels: z.preprocess(verifiedPanels, z.array(z.enum(analysisPanels))),
       })
       .parse(raw);
     if (chartInput.type === 'pie' && ['unit_price', 'quantity'].includes(metric))
@@ -1296,13 +1299,18 @@ export async function executeFinanceTool(
       : [];
     const chart: ChartArtifact = {
       dimension: b.dimension,
+      reportKind,
       metric,
       filters: query,
       books,
       ...(query.scope !== 'books' ? { scope: query.scope } : {}),
       id: randomUUID(),
       type: chartInput.type,
-      panels: chartInput.panels?.filter(p => p !== 'scenario' || metric === 'net_expense'),
+      panels: chartInput.panels.filter(
+        p =>
+          (p !== 'scenario' || metric === 'net_expense') &&
+          (!item || ['filters', 'table', 'product', 'details'].includes(p)),
+      ),
       title: chartInput.title,
       ...p,
       unit: deployment().currency,

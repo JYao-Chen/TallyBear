@@ -853,6 +853,8 @@ export function FinanceChat({
                 </details>
                 <div data-report-body className={styles.reportBody}>
                   <FinanceNarrative
+                    key={report.id}
+                    source={{ kind: 'report', book, id: report.id }}
                     onAsk={askChart}
                     book={book}
                     text={report.content}
@@ -939,6 +941,8 @@ export function FinanceChat({
                         </details>
                       )}
                       <FinanceNarrative
+                        streaming={t.status === 'running'}
+                        source={t.status === 'complete' ? { book, id: t.id, kind: 'turn' } : undefined}
                         onAsk={askChart}
                         book={book}
                         text={t.answer}
@@ -951,7 +955,6 @@ export function FinanceChat({
                             {tr('整理出')}
                             {t.artifacts.drafts.length} {tr('笔待确认草稿')}
                           </strong>
-                          <></>
                           <Button
                             variant="primary"
                             disabled={busy || !canWrite}

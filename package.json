@@ -12,6 +12,7 @@
     "test:smoke": "node scripts/test-smoke.mjs",
     "test:db": "node scripts/test-db.mjs",
     "test:receipts": "node scripts/evaluate-receipts.mjs",
+    "bench:panels": "tsx --import ./tests/helpers/css-hooks.mjs scripts/benchmark-panels.ts",
     "db:init": "node scripts/init.mjs",
     "db:migrate": "node scripts/migrate.mjs",
     "worker": "tsx scripts/worker.ts",

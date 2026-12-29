@@ -5,7 +5,8 @@ import { TextArea, Input, Button } from '@/ui';
 import { EntryInstallmentFields } from './EntryInstallmentFields';
 import { normalizeTransactionTime } from '@/lib/entry-time';
 import { FamilyActionEditor } from './FamilyActionEditor';
-import { useEffect, useState } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
+const TaskPanels = lazy(() => import('@/features/analysis/TaskPanels'));
 import type { ChatAction } from '@/lib/chat-actions';
 import { VisualSelect } from './VisualSelect';
 import { LineItemsEditor } from './LineItems';
@@ -83,6 +84,51 @@ function StandardActionEditor({
     action.kind === 'installment' && data.allocate
       ? [...baseKeys, 'allocationStart', 'allocationMonths']
       : baseKeys;
+  const actionFields = keys.map(key => (
+    <label className={key === 'note' ? styles.receiptFactWide : undefined} key={key}>
+      {t(fields[key])}
+      {key === 'note' ? (
+        <TextArea name={key} rows={3} value={data[key] ?? ''} onChange={e => update(key, e.target.value)} />
+      ) : (
+        <Input
+          name={key}
+          type={
+            key === 'occurredAt'
+              ? 'time'
+              : ['date', 'nextDate', 'startDate', 'firstDate'].includes(key)
+                ? 'date'
+                : ['month', 'allocationStart'].includes(key)
+                  ? 'month'
+                  : key === 'allocationMonths'
+                    ? 'number'
+                    : 'text'
+          }
+          step={key === 'occurredAt' || key === 'allocationMonths' ? 1 : undefined}
+          min={key === 'allocationMonths' ? 1 : undefined}
+          max={key === 'allocationMonths' ? 1200 : undefined}
+          required={key === 'allocationStart' || key === 'allocationMonths'}
+          value={
+            key === 'allocationStart'
+              ? (data[key] || '').slice(0, 7)
+              : key === 'occurredAt'
+                ? normalizeTransactionTime(data[key])
+                : ['amount', 'principal', 'fee', 'fees'].includes(key)
+                  ? (data[key + 'Input'] ?? (data[key] == null ? '' : String(data[key] / 100)))
+                  : (data[key] ?? '')
+          }
+          onChange={e =>
+            key === 'allocationStart'
+              ? update(key, e.target.value ? e.target.value + '-01' : '')
+              : update(
+                  ['amount', 'principal', 'fee', 'fees'].includes(key) ? key + 'Input' : key,
+                  e.target.value,
+                )
+          }
+          inputMode={['amount', 'principal', 'fee', 'fees'].includes(key) ? 'decimal' : undefined}
+        />
+      )}
+    </label>
+  ));
   return (
     <form
       className={styles.chatInlineEditor}
@@ -217,56 +263,9 @@ function StandardActionEditor({
         </>
       )}
       <div className={styles.formGrid}>
-        {keys.map(key => (
-          <label className={key === 'note' ? styles.receiptFactWide : undefined} key={key}>
-            {t(fields[key])}
-            {key === 'note' ? (
-              <TextArea
-                name={key}
-                rows={3}
-                value={data[key] ?? ''}
-                onChange={e => update(key, e.target.value)}
-              />
-            ) : (
-              <Input
-                name={key}
-                type={
-                  key === 'occurredAt'
-                    ? 'time'
-                    : ['date', 'nextDate', 'startDate', 'firstDate'].includes(key)
-                      ? 'date'
-                      : ['month', 'allocationStart'].includes(key)
-                        ? 'month'
-                        : key === 'allocationMonths'
-                          ? 'number'
-                          : 'text'
-                }
-                step={key === 'occurredAt' || key === 'allocationMonths' ? 1 : undefined}
-                min={key === 'allocationMonths' ? 1 : undefined}
-                max={key === 'allocationMonths' ? 1200 : undefined}
-                required={key === 'allocationStart' || key === 'allocationMonths'}
-                value={
-                  key === 'allocationStart'
-                    ? (data[key] || '').slice(0, 7)
-                    : key === 'occurredAt'
-                      ? normalizeTransactionTime(data[key])
-                      : ['amount', 'principal', 'fee', 'fees'].includes(key)
-                        ? (data[key + 'Input'] ?? (data[key] == null ? '' : String(data[key] / 100)))
-                        : (data[key] ?? '')
-                }
-                onChange={e =>
-                  key === 'allocationStart'
-                    ? update(key, e.target.value ? e.target.value + '-01' : '')
-                    : update(
-                        ['amount', 'principal', 'fee', 'fees'].includes(key) ? key + 'Input' : key,
-                        e.target.value,
-                      )
-                }
-                inputMode={['amount', 'principal', 'fee', 'fees'].includes(key) ? 'decimal' : undefined}
-              />
-            )}
-          </label>
-        ))}
+        <Suspense fallback={actionFields}>
+          <TaskPanels fields={actionFields} />
+        </Suspense>
       </div>
       {['entry', 'transaction'].includes(action.kind) && data.kind === 'expense' && (
         <EntryInstallmentFields

@@ -1,4 +1,7 @@
 'use client';
+import { useEntryDetail } from './EntryDetailContext';
+import { api } from '@/lib/client-api';
+import type { LedgerRow } from '@/lib/ledger-types';
 import { useMask } from './ThemeProvider';
 import { useState } from 'react';
 import { Rows3 } from 'lucide-react';
@@ -32,6 +35,21 @@ export function Comparison({ item }: { item: Result['ambiguous'][number] | Resul
   const { t: tr } = useI18n();
   const mask = useMask();
   const { statement, ledger } = item;
+  const open = useEntryDetail();
+  const [error, fail] = useState('');
+  async function showCandidate() {
+    if (!ledger?.book_id || !open) return;
+    fail('');
+    try {
+      const rows = await api<LedgerRow[]>(
+        'books/' + ledger.book_id + '/transactions?id=' + encodeURIComponent(ledger.id),
+      );
+      if (!rows.length) throw new Error('记录不存在或已删除');
+      open(rows[0]);
+    } catch (e) {
+      fail((e as Error).message);
+    }
+  }
   const fields = [
     ['金额', (r: StatementRecord) => formatMoney(r.amount)],
     ['商家', (r: StatementRecord) => r.payee || r.title],
@@ -86,6 +104,12 @@ export function Comparison({ item }: { item: Result['ambiguous'][number] | Resul
       ) : (
         <RecordLine item={statement} />
       )}
+      {open && typeof ledger?.book_id === 'string' && (
+        <Button size="sm" onClick={showCandidate}>
+          {tr('查看候选交易')}
+        </Button>
+      )}
+      {error && <p role="alert">{tr(error)}</p>}
     </section>
   );
 }
