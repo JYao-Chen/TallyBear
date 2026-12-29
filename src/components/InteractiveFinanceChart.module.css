@@ -116,3 +116,6 @@
   display: inline-flex;
   flex: none;
 }
+
+.scrollPlot {max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;scrollbar-width:thin;}
+.chart figcaption>div:first-child{min-width:0;overflow-wrap:anywhere;}

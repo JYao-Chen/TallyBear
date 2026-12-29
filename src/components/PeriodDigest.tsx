@@ -1,4 +1,6 @@
 'use client';
+import { BearScene } from '@/ui/BearScene';
+import { AnnualReview } from './AnnualReview';
 import { downloadReport } from '@/lib/download-report';
 import { useState } from 'react';
 import { ArrowUpRight, Download } from 'lucide-react';
@@ -31,14 +33,10 @@ export function PeriodDigest({
     to = params.get('to')!;
   const monthly = from.slice(0, 7) !== to.slice(0, 7);
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 86400000) + 1;
+  const annual = from.endsWith('-01-01') && to.endsWith('-12-31') && from.slice(0, 4) === to.slice(0, 4);
+  const wholeMonth = from.endsWith('-01') && monthRange(from.slice(0, 7)).to === to;
   const title =
-    days === 7
-      ? t('每周回顾')
-      : from.endsWith('-01-01') && to.endsWith('-12-31') && from.slice(0, 4) === to.slice(0, 4)
-        ? t('年度回顾')
-        : from.endsWith('-01') && monthRange(from.slice(0, 7)).to === to
-          ? t('月度回顾')
-          : t('收支回顾');
+    days === 7 ? t('每周回顾') : annual ? t('年度回顾') : wholeMonth ? t('月度回顾') : t('收支回顾');
   const net = report.totals.expense - report.totals.refund;
   const sellers =
     report.groups
@@ -88,7 +86,12 @@ export function PeriodDigest({
   return (
     <div className={s.digest}>
       <Card
-        title={title}
+        title={
+          <>
+            {(annual || wholeMonth) && <BearScene scene={annual ? 'year' : 'month'} />}
+            {title}
+          </>
+        }
         action={
           <Button size="sm" variant="ghost" onClick={download}>
             <Download size={16} />
@@ -131,6 +134,16 @@ export function PeriodDigest({
           </button>
         )}
       </Card>
+      {annual && (
+        <AnnualReview
+          key={query}
+          book={book}
+          query={query}
+          report={report}
+          evidence={evidence}
+          onSelect={onSelect}
+        />
+      )}
       <FinanceChart
         chart={{
           id: 'digest-expense',

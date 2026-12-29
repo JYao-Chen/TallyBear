@@ -49,7 +49,7 @@ import {
 import { AllocationPanel } from './AllocationPanel';
 import { CostProjects } from './CostProjects';
 import { ChartTransactionDetail } from './ChartTransactionDetail';
-import { VisualSelect, SymbolIcon, CategoryIcons } from './VisualSelect';
+import { VisualSelect, CategoryIcons } from './VisualSelect';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ReportView } from '@/lib/report-view';
 import { usePathname, useRouter } from 'next/navigation';
@@ -112,7 +112,7 @@ import { BudgetPanel } from './BudgetPanel';
 import planStyles from './WorkspacePlans.module.css';
 import entryStyles from './WorkspaceEntry.module.css';
 import { EntrySaveFeedback } from './EntrySaveFeedback';
-import { Button, Segmented, Sheet, TextArea } from '@/ui';
+import { Bear, Button, Segmented, Sheet, TextArea } from '@/ui';
 import { QuickEntry } from './QuickEntry';
 import { ActivitiesPage } from './ActivitiesPage';
 import { invalidateActivityOptions, type Activity } from './ActivitySelect';
@@ -134,18 +134,6 @@ const today = () => new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Sha
 function fields(e: React.FormEvent<HTMLFormElement>) {
   e.preventDefault();
   return Object.fromEntries(new FormData(e.currentTarget));
-}
-function Bear({ name = 'together', size = 100 }: { name?: string; size?: number }) {
-  const { t: tr, locale } = useI18n();
-  const { theme } = useTheme();
-  if (theme === 'minimal') return null;
-  if (name.startsWith('sticker:')) return <SymbolIcon icon={name} size={size} />;
-  return (
-    <picture className="bear" style={{ width: size, height: size }}>
-      <source media="(prefers-reduced-motion: reduce)" srcSet={`/characters/${name}.png`} />
-      <img src={`/characters/${name}.gif`} width={size} height={size} alt="" />
-    </picture>
-  );
 }
 export default function Workspace({ children }: { children?: ReactNode }) {
   const { t: tr, locale } = useI18n();
@@ -650,7 +638,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   if (loading)
     return (
       <main className="login">
-        <Bear />
+        <Bear size={100} />
         <p>{tr('正在打开账本…')}</p>
       </main>
     );
@@ -658,7 +646,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     return (
       <main className="login">
         <div className="login-card">
-          <Bear name="hello" size={160} />
+          <Bear pose="hello" size={160} />
           <h1>
             {tr('欢迎回到')}
             {tr(themes[theme].name)}
@@ -738,7 +726,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
       />
     ) : (
       <div className="empty">
-        <Bear name="quiet" />
+        <Bear pose="quiet" size={100} />
         <p>{tr('所选日期内还没有记录。')}</p>
       </div>
     );
@@ -1000,11 +988,9 @@ export default function Workspace({ children }: { children?: ReactNode }) {
             <div className="workspace">
               <header>
                 <div className={shellStyles.headerTitle}>
-                  {(() => {
-                    const section = sections.find(x => x.key === sectionOf(page))?.label || '';
-                    return section && section !== pageTitle(page) ? <small>{tr(section)}</small> : null;
-                  })()}
-                  <strong>{tr(pageTitle(page))}</strong>
+                  <strong>
+                    {tr(sections.find(x => x.key === sectionOf(page))?.label || pageTitle(page))}
+                  </strong>
                 </div>
                 <div className="header-tools">
                   <WorkspaceTools
@@ -1136,7 +1122,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                   </>
                 ) : !book ? (
                   <section className="panel empty">
-                    <Bear name="hello" size={180} />
+                    <Bear pose="hello" size={180} />
                     <h1>{tr('给生活准备一本小账本')}</h1>
                     <></>
                     <form
@@ -1181,7 +1167,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                     ].includes(page) && (
                       <div className="page-heading">
                         <div>
-                          <h1>{page === 'home' ? current?.name : tr(pageTitle(page))}</h1>
+                          <h1>{tr(pageTitle(page))}</h1>
                           {current?.role === 'viewer' && <p>{tr('只读权限')}</p>}
                         </div>
                         <div className="inline">

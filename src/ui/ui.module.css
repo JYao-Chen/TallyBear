@@ -553,3 +553,10 @@ button.listRow[aria-current='true'] .listRowEnd {
   .sheet[data-docked] .sheetInner {height:100%;}
   :global(.app):has(~ .sheet[data-docked]),:global(.app):has(.sheet[data-docked]) {padding-right:clamp(370px,36vw,600px);}
 }
+.scene {display:inline-grid;position:relative;place-items:center;vertical-align:middle;flex-shrink:0;margin-inline-end:8px;isolation:isolate;}
+.scene>svg {position:absolute;bottom:1px;right:-7px;transform:rotate(9deg);color:var(--accent);fill:var(--accent-soft);stroke-width:1.6;}
+.scene>svg+svg{top:2px;left:-2px;transform:rotate(-12deg);fill:var(--highlight);color:var(--attention);}
+.scene[data-scene='duplicate']{margin-inline:8px 16px;}
+.scene[data-scene='duplicate']>svg+svg{top:auto;left:-7px;bottom:0;fill:var(--surface);}
+.scene[data-scene='greeting']{margin:0;}
+.scene[data-scene='greeting']>svg{top:-1px;right:-3px;fill:var(--highlight);}

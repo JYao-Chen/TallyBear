@@ -48,7 +48,7 @@ export function SymbolIcon({
   still?: boolean;
 }) {
   const { t: tr, locale } = useI18n();
-  const { theme } = useTheme();
+  const { theme, display, reduceMotion } = useTheme();
   if (theme === 'minimal' && icon.startsWith('sticker:')) {
     const Icon = fallback === 'user' ? UserRound : Tag;
     return (
@@ -64,7 +64,7 @@ export function SymbolIcon({
       </span>
     );
   const id = icon.startsWith('sticker:') ? icon.slice(8) : '';
-  if (id && stickers.includes(id) && still)
+  if (id && stickers.includes(id) && (still || reduceMotion || display.still))
     return (
       <span className={styles.symbol} style={{ width: size, height: size }}>
         <img

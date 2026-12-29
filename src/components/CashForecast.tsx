@@ -7,6 +7,7 @@ import { Button, Card, Input, Money, Segmented, Stat } from '@/ui';
 import { amountToCents } from '@/server/model';
 import { formatMoney } from '@/lib/deployment';
 import { simulateForecast, type Forecast } from '@/lib/forecast';
+import { useTheme } from './ThemeProvider';
 import { useI18n } from './LanguageProvider';
 import { PagedList } from './PagedList';
 import s from './CashForecast.module.css';
@@ -24,6 +25,7 @@ export function CashForecast({ revision }: { revision: unknown }) {
 }
 export function ForecastPanel({ resource }: { resource: ReturnType<typeof useResource<Forecast>> }) {
   const { t } = useI18n();
+  const { reduceMotion } = useTheme();
   const [days, setDays] = useState('30'),
     [open, show] = useState(false);
   const [cut, setCut] = useState(0);
@@ -127,6 +129,7 @@ export function ForecastPanel({ resource }: { resource: ReturnType<typeof useRes
                     <YAxis hide domain={['auto', 'auto']} />
                     <ReferenceLine y={0} stroke="var(--expense)" strokeDasharray="4 4" />
                     <Tooltip
+                      isAnimationActive={!reduceMotion}
                       formatter={v => [formatMoney(Number(v)), t('可支配余额')]}
                       contentStyle={{ background: 'var(--surface)', borderColor: 'var(--line)' }}
                     />
@@ -136,7 +139,9 @@ export function ForecastPanel({ resource }: { resource: ReturnType<typeof useRes
                       stroke="var(--accent)"
                       strokeWidth={2.5}
                       dot={false}
-                      isAnimationActive={false}
+                      isAnimationActive={!reduceMotion}
+                      animationDuration={260}
+                      animationBegin={0}
                     />
                   </LineChart>
                 </ResponsiveContainer>

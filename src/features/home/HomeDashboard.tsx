@@ -82,7 +82,7 @@ export function HomeDashboard({
   return (
     <>
       <div className={homeStyles.welcome}>
-        <Greeting name={user.name} book={bookName} readOnly={readOnly} />
+        <Greeting day={today} name={user.name} book={bookName} readOnly={readOnly} />
         <HomeSettings settings={home} />
       </div>
       <HomeGrid

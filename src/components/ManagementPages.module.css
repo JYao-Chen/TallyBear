@@ -195,3 +195,5 @@
 .muted {
   color: var(--muted);
 }
+
+.effects {display:grid;gap:16px;margin-top:20px;}

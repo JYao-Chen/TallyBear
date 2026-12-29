@@ -3361,5 +3361,15 @@
   "暂时忽略": "Dismiss for this visit",
   "待关联退款": "Unlinked refunds",
   "常去商家": "Frequent merchants",
-  "主要支出分类": "Top categories"
+  "主要支出分类": "Top categories",
+  "减少动态效果": "Reduce motion",
+  "使用静态角色": "Use still characters",
+  "节日与季节装饰": "Seasonal decorations",
+  "年度消费地图": "Annual spending map",
+  "查看 {0} 明细": "See entries for {0}",
+  "分类同比变化": "Category changes, year over year",
+  "本年净支出": "Net this year",
+  "各分类与上年相同": "All categories are unchanged",
+  "上年无可比记录": "No comparable entries last year",
+  "年度大额消费": "Largest purchases of the year"
 }

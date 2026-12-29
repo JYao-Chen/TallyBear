@@ -1,4 +1,5 @@
 'use client';
+import { BearScene } from '@/ui/BearScene';
 import styles from './QuickEntry.module.css';
 import { ForeignFields } from '@/features/records/ForeignFields';
 import { convertForeign } from '@/lib/entry-records';
@@ -561,6 +562,7 @@ export function QuickEntry({
           )}
           {!!reviewDraft.matches?.length && (
             <div className={styles.attentionNotice}>
+              <BearScene scene="duplicate" />
               <strong>{tr('发现可能重复的记录')}</strong>
               {reviewDraft.matches.map(m => (
                 <p key={m.record.id}>

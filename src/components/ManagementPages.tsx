@@ -1,5 +1,5 @@
 'use client';
-import { Button, Card, Field, Input, ListRow, Segmented, Sheet, TextArea } from '@/ui';
+import { Button, Card, CheckboxRow, Field, Input, ListRow, Segmented, Sheet, TextArea } from '@/ui';
 import styles from './ManagementPages.module.css';
 import { useConfirmation } from '@/ui/useConfirmation';
 import { PersonalProfile } from './PersonalProfile';
@@ -218,7 +218,7 @@ export function ProfilePage({
   }, [memoryRequest]);
   const [uploading, setUploading] = useState(false);
   const [editing, setEditing] = useState<'profile' | 'password' | null>(null);
-  const { theme, setTheme } = useTheme();
+  const { theme, setTheme, display, setDisplay } = useTheme();
   const [avatar, setAvatar] = useState(user.avatar || '🧸'),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
@@ -282,7 +282,27 @@ export function ProfilePage({
               })
             }
           />
-          <p>{theme === 'bear' ? tr('暖灰与灰梅 · 小熊插图') : tr('雾灰与灰蓝 · 简洁图标')}</p>
+          <div className={styles.effects}>
+            <CheckboxRow
+              title={tr('减少动态效果')}
+              checked={display.reduced}
+              onChange={e => setDisplay({ ...display, reduced: e.target.checked })}
+            />
+            {theme === 'bear' && (
+              <>
+                <CheckboxRow
+                  title={tr('使用静态角色')}
+                  checked={display.still}
+                  onChange={e => setDisplay({ ...display, still: e.target.checked })}
+                />
+                <CheckboxRow
+                  title={tr('节日与季节装饰')}
+                  checked={display.seasonal}
+                  onChange={e => setDisplay({ ...display, seasonal: e.target.checked })}
+                />
+              </>
+            )}
+          </div>
         </Card>
       )}
       {tab === 'account' && (

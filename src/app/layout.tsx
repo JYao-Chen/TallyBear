@@ -40,9 +40,12 @@ export default async function Layout({ children }: { children: React.ReactNode }
   const theme = validTheme((await cookies()).get('bubu_theme')?.value);
   const locale = deployment().language;
   const config = await checkDeploymentCurrency();
+  const flags = (await cookies()).get('tally_display')?.value ?? '';
+  const display = { reduced: flags.includes('r'), still: flags.includes('s'), seasonal: flags.includes('d') };
   const dark = (await cookies()).get('tally_mode')?.value === 'dark';
   return (
     <html
+      data-motion={display.reduced ? 'reduce' : 'auto'}
       data-mode={dark ? 'dark' : 'light'}
       lang={locale}
       data-theme={theme}
@@ -54,7 +57,7 @@ export default async function Layout({ children }: { children: React.ReactNode }
       <body>
         <MobileViewport />
         <LanguageProvider initial={locale} currency={config.currency}>
-          <ThemeProvider initial={theme} initialDark={dark}>
+          <ThemeProvider initial={theme} initialDark={dark} initialDisplay={display}>
             {children}
           </ThemeProvider>
         </LanguageProvider>

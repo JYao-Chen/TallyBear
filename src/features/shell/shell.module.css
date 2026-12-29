@@ -127,6 +127,7 @@
 }
 
 .subnav {
+  position:relative;
   display: flex;
   gap: var(--space-1);
   margin: 0 0 var(--space-5);
@@ -267,11 +268,6 @@
   display: grid;
   gap: 2px;
   min-width: 0;
-}
-
-.headerTitle small {
-  color: var(--muted);
-  font-size: var(--text-xs);
 }
 
 .headerTitle strong {

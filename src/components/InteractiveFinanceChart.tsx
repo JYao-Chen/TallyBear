@@ -23,6 +23,7 @@ import { ChartNoAxesColumn, ChartPie, ChartLine, ChevronRight, ArrowLeft } from 
 import { ChartTransactionDetail } from './ChartTransactionDetail';
 import { CategoryIcons, SymbolIcon } from './VisualSelect';
 
+import { useTheme } from './ThemeProvider';
 import { useI18n } from './LanguageProvider';
 import { shortChartLabel, chartAmount } from '@/lib/chart-labels';
 import type { ChartArtifact } from '@/server/finance-agent';
@@ -40,6 +41,12 @@ export function FinanceChart({
   levelSeries?: boolean;
   onSelect?: (point: { name: string; value: number }) => void;
 }) {
+  const { reduceMotion } = useTheme();
+  const animation = {
+    isAnimationActive: !reduceMotion && chart.data.length <= 100,
+    animationDuration: 260,
+    animationBegin: 0,
+  };
   const openEntry = useEntryDetail();
   const categories = useContext(CategoryIcons);
   const [sort, setSort] = useState<DetailSort>('date_desc');
@@ -153,6 +160,7 @@ export function FinanceChart({
   const actualType = preferred === 'pie' && noPie ? 'bar' : preferred;
   const tip = (
     <Tooltip
+      isAnimationActive={!reduceMotion}
       contentStyle={{
         backgroundColor: 'var(--surface)',
         borderRadius: 'var(--radius-control)',
@@ -218,94 +226,109 @@ export function FinanceChart({
         <p>{t('此范围暂无记录')}</p>
       ) : (
         <>
-          <div className={s.interactiveChartPlot}>
-            <ResponsiveContainer>
-              {actualType === 'pie' ? (
-                <PieChart>
-                  <Pie
+          <div
+            className={s.scrollPlot}
+            key={actualType + chart.from + chart.to}
+            role="group"
+            aria-label={chart.title}
+          >
+            <div
+              className={s.interactiveChartPlot}
+              style={{
+                minWidth:
+                  actualType === 'pie'
+                    ? 0
+                    : Math.min(chart.data.length * (actualType === 'line' ? 15 : 27), 3000),
+              }}
+            >
+              <ResponsiveContainer>
+                {actualType === 'pie' ? (
+                  <PieChart>
+                    <Pie
+                      data={chart.data}
+                      dataKey="value"
+                      nameKey="name"
+                      innerRadius="56%"
+                      outerRadius="85%"
+                      stroke="var(--surface)"
+                      paddingAngle={chart.data.length > 1 ? 2 : 0}
+                      onClick={select}
+                      {...animation}
+                      style={{ cursor: canDrill ? 'pointer' : 'default' }}
+                    >
+                      {chart.data.map((d, i) => (
+                        <Cell key={d.name} fill={color(i)} />
+                      ))}
+                    </Pie>
+                    {tip}
+                  </PieChart>
+                ) : actualType === 'line' ? (
+                  <LineChart
                     data={chart.data}
-                    dataKey="value"
-                    nameKey="name"
-                    innerRadius="56%"
-                    outerRadius="85%"
-                    stroke="var(--surface)"
-                    paddingAngle={chart.data.length > 1 ? 2 : 0}
-                    onClick={select}
-                    isAnimationActive={false}
-                    style={{ cursor: canDrill ? 'pointer' : 'default' }}
+                    onClick={(s: any) => {
+                      if (s?.activePayload?.[0]) select(s.activePayload[0]);
+                    }}
                   >
-                    {chart.data.map((d, i) => (
-                      <Cell key={d.name} fill={color(i)} />
-                    ))}
-                  </Pie>
-                  {tip}
-                </PieChart>
-              ) : actualType === 'line' ? (
-                <LineChart
-                  data={chart.data}
-                  onClick={(s: any) => {
-                    if (s?.activePayload?.[0]) select(s.activePayload[0]);
-                  }}
-                >
-                  <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--line)" />
-                  <XAxis
-                    dataKey="name"
-                    tickFormatter={shortChartLabel}
-                    axisLine={{ stroke: 'var(--line-strong)' }}
-                    tickLine={{ stroke: 'var(--line-strong)' }}
-                    minTickGap={25}
-                    tick={{ fontSize: 11, fill: 'var(--muted)' }}
-                  />
-                  <YAxis
-                    width={55}
-                    tickFormatter={chartAmount}
-                    axisLine={{ stroke: 'var(--line-strong)' }}
-                    tickLine={{ stroke: 'var(--line-strong)' }}
-                    tick={{ fontSize: 11, fill: 'var(--muted)' }}
-                  />
-                  {tip}
-                  <Line
-                    dataKey="value"
-                    stroke={color(0)}
-                    strokeWidth={3}
-                    dot={{ r: 3 }}
-                    activeDot={{ r: 7, onClick: (_e: any, p: any) => select(p) }}
-                    isAnimationActive={false}
-                  />
-                </LineChart>
-              ) : (
-                <BarChart data={chart.data}>
-                  <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--line)" />
-                  <XAxis
-                    dataKey="name"
-                    tickFormatter={shortChartLabel}
-                    axisLine={{ stroke: 'var(--line-strong)' }}
-                    tickLine={{ stroke: 'var(--line-strong)' }}
-                    minTickGap={25}
-                    tick={{ fontSize: 11, fill: 'var(--muted)' }}
-                  />
-                  <YAxis
-                    width={55}
-                    tickFormatter={chartAmount}
-                    axisLine={{ stroke: 'var(--line-strong)' }}
-                    tickLine={{ stroke: 'var(--line-strong)' }}
-                    tick={{ fontSize: 11, fill: 'var(--muted)' }}
-                  />
-                  {tip}
-                  <Bar
-                    dataKey="value"
-                    radius={[6, 6, 0, 0]}
-                    onClick={select}
-                    isAnimationActive={false}
-                    cursor={canDrill ? 'pointer' : 'default'}
-                  >
-                    {chart.data.map((d, i) => (
-                      <Cell key={d.name} fill={color(i)} />
-                    ))}
-                  </Bar>
-                </BarChart>
-              )}
-            </ResponsiveContainer>
+                    <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--line)" />
+                    <XAxis
+                      dataKey="name"
+                      tickFormatter={shortChartLabel}
+                      axisLine={{ stroke: 'var(--line-strong)' }}
+                      tickLine={{ stroke: 'var(--line-strong)' }}
+                      minTickGap={25}
+                      tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                    />
+                    <YAxis
+                      width={55}
+                      tickFormatter={chartAmount}
+                      axisLine={{ stroke: 'var(--line-strong)' }}
+                      tickLine={{ stroke: 'var(--line-strong)' }}
+                      tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                    />
+                    {tip}
+                    <Line
+                      dataKey="value"
+                      stroke={color(0)}
+                      strokeWidth={3}
+                      dot={{ r: 3 }}
+                      activeDot={{ r: 7, onClick: (_e: any, p: any) => select(p) }}
+                      {...animation}
+                    />
+                  </LineChart>
+                ) : (
+                  <BarChart data={chart.data}>
+                    <CartesianGrid vertical={false} strokeDasharray="3 5" stroke="var(--line)" />
+                    <XAxis
+                      dataKey="name"
+                      tickFormatter={shortChartLabel}
+                      axisLine={{ stroke: 'var(--line-strong)' }}
+                      tickLine={{ stroke: 'var(--line-strong)' }}
+                      minTickGap={25}
+                      tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                    />
+                    <YAxis
+                      width={55}
+                      tickFormatter={chartAmount}
+                      axisLine={{ stroke: 'var(--line-strong)' }}
+                      tickLine={{ stroke: 'var(--line-strong)' }}
+                      tick={{ fontSize: 11, fill: 'var(--muted)' }}
+                    />
+                    {tip}
+                    <Bar
+                      dataKey="value"
+                      radius={[6, 6, 0, 0]}
+                      onClick={select}
+                      {...animation}
+                      cursor={canDrill ? 'pointer' : 'default'}
+                    >
+                      {chart.data.map((d, i) => (
+                        <Cell key={d.name} fill={color(i)} />
+                      ))}
+                    </Bar>
+                  </BarChart>
+                )}
+              </ResponsiveContainer>
+            </div>
           </div>
           {dates && rows.length > 0 && (
             <Button aria-pressed={byDate} onClick={() => setByDate(v => !v)}>

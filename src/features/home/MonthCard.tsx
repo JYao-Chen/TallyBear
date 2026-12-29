@@ -8,6 +8,7 @@ import { budgetPace, shiftMonth } from '@/lib/period-insights';
 import { monthRange } from '@/lib/ledger-types';
 import type { FundsData } from '@/lib/wallet-funds';
 import { pathForPage } from '@/lib/routes';
+import { ChangingMoney } from '@/ui/ChangingMoney';
 import { Bear, Card } from '@/ui';
 import s from './home.module.css';
 
@@ -61,7 +62,7 @@ export function MonthCard({ month, today, onMonth, revision, income, netExpense,
       </div>
       <div className={s.monthMain}>
         <span>{t('净支出')}</span>
-        <strong>{money(netExpense)}</strong>
+        <ChangingMoney value={netExpense} />
       </div>
       <div className={s.pairs}>
         <div>
@@ -69,14 +70,14 @@ export function MonthCard({ month, today, onMonth, revision, income, netExpense,
             {t('收入')}
           </span>
           <br />
-          <strong>{money(income)}</strong>
+          <ChangingMoney value={income} />
         </div>
         <div>
           <span className={s.or} style={{ color: 'inherit', opacity: 0.8 }}>
             {t('结余')}
           </span>
           <br />
-          <strong>{money(income - netExpense)}</strong>
+          <ChangingMoney value={income - netExpense} />
         </div>
         <div>
           <span className={s.or} style={{ color: 'inherit', opacity: 0.8 }}>

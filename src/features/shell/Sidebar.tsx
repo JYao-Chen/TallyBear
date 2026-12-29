@@ -25,7 +25,17 @@ export function Sidebar({ page, user, bookSwitcher, canWrite, onAccount }: Props
   const active = sectionOf(page);
   const [compact, setCompact] = useState(false);
   useEffect(() => {
-    setCompact(localStorage.getItem('tallybear:compact-sidebar') === '1');
+    const narrow = matchMedia('(max-width:1079px)');
+    const resize = () => {
+      let saved = null;
+      try {
+        saved = localStorage.getItem('tallybear:compact-sidebar');
+      } catch {}
+      setCompact(saved === null ? narrow.matches : saved === '1');
+    };
+    resize();
+    narrow.addEventListener('change', resize);
+    return () => narrow.removeEventListener('change', resize);
   }, []);
   const label = t(compact ? '展开侧栏' : '收起侧栏');
   return (
@@ -45,9 +55,12 @@ export function Sidebar({ page, user, bookSwitcher, canWrite, onAccount }: Props
         className={s.collapse}
         type="button"
         aria-label={label}
+        aria-expanded={!compact}
         title={label}
         onClick={() => {
-          localStorage.setItem('tallybear:compact-sidebar', compact ? '0' : '1');
+          try {
+            localStorage.setItem('tallybear:compact-sidebar', compact ? '0' : '1');
+          } catch {}
           setCompact(!compact);
         }}
       >
