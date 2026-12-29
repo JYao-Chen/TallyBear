@@ -1,5 +1,6 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useResource } from '@/hooks/useResource';
+import { useState } from 'react';
 import { Button, Card, Input, Select, Sheet, ConfirmDialog } from '@/ui';
 import { useI18n } from './LanguageProvider';
 import { PagedList } from './PagedList';
@@ -10,25 +11,13 @@ type Data = { rules: CategoryRule[]; enabled: boolean; candidates: RuleCandidate
 type Editor = { merchant: string; category: string; version?: number; enabled: boolean };
 export function CategoryRules({ categories }: { categories: string[] }) {
   const { t } = useI18n();
-  const [data, setData] = useState<Data | null>(null);
+  const [showHistory, openHistory] = useState<string>();
   const [editor, edit] = useState<Editor | null>(null),
     [removing, remove] = useState<CategoryRule | null>(null);
   const [busy, setBusy] = useState(false),
     [error, fail] = useState(''),
     [revision, reload] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/category-rules', { signal: controller.signal })
-      .then(async r => {
-        const value = await r.json();
-        if (!r.ok) throw Error(value.error);
-        if (!controller.signal.aborted) setData(value);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) fail('读取失败，点击重试');
-      });
-    return () => controller.abort();
-  }, [revision]);
+  const { data, error: loadError } = useResource<Data>('category-rules', revision);
   async function change(method: 'PUT' | 'DELETE', body: Editor) {
     if (busy) return;
     setBusy(true);
@@ -50,7 +39,7 @@ export function CategoryRules({ categories }: { categories: string[] }) {
       setBusy(false);
     }
   }
-  const alert = error && <p role="alert">{t(error)}</p>;
+  const alert = (error || loadError) && <p role="alert">{t(error || loadError!)}</p>;
   return (
     <Card
       title={t('自定义商家规则')}
@@ -69,7 +58,7 @@ export function CategoryRules({ categories }: { categories: string[] }) {
     >
       <p>{t('仅在启用个人习惯时为商家名称完全相同的支出草稿预选分类。不会改动历史账目。')}</p>
       {!editor && !removing && alert}
-      {!data && error && (
+      {!data && loadError && (
         <Button
           onClick={() => {
             fail('');
@@ -81,15 +70,24 @@ export function CategoryRules({ categories }: { categories: string[] }) {
       )}
       {data && (
         <>
+          <Button size="sm" variant="ghost" onClick={() => openHistory('')}>
+            {t('查看规则应用历史')}
+          </Button>
+          {showHistory !== undefined && (
+            <RuleHistory merchant={showHistory} close={() => openHistory(undefined)} />
+          )}
           {!data.enabled && <p role="status">{t('财务记忆已关闭，规则暂停生效。')}</p>}
           <PagedList items={data.rules}>
             {rule => (
               <div className={s.rule}>
-                <strong>{rule.merchant}</strong>
+                <strong>{rule.merchant}</strong> <span>→</span>
                 <span>
                   {rule.category}
                   {!categories.includes(rule.category) && ' · ' + t('分类已停用')}
                 </span>
+                <Button size="sm" variant="ghost" onClick={() => openHistory(rule.merchant)}>
+                  {t('应用记录')}
+                </Button>
                 <Button
                   size="sm"
                   disabled={busy}
@@ -204,5 +202,46 @@ export function CategoryRules({ categories }: { categories: string[] }) {
         </ConfirmDialog>
       )}
     </Card>
+  );
+}
+
+function RuleHistory({ merchant, close }: { merchant: string; close: () => void }) {
+  const { t } = useI18n();
+  const [offset, setPage] = useState(0);
+  const query = new URLSearchParams({ view: 'history', merchant, offset: String(offset) });
+  const { data, error, retry } = useResource<{
+    items: { id: string; payee: string; date: string; proposed: string; final: string; corrected: boolean }[];
+    more: boolean;
+  }>('category-rules?' + query);
+  return (
+    <Sheet title={merchant || t('应用记录')} open onClose={close}>
+      {error ? (
+        <Button onClick={retry}>{t('读取失败，点击重试')}</Button>
+      ) : !data ? (
+        <p role="status">{t('读取中…')}</p>
+      ) : !data.items.length ? (
+        <p>{t('暂无已确认的规则记录')}</p>
+      ) : (
+        data.items.map(row => (
+          <div className={s.rule} key={row.id}>
+            <strong>{row.payee}</strong>
+            <span>
+              {row.date} · {row.proposed} → {row.final}
+            </span>
+            <span>{t(row.corrected ? '已手动修正' : '已采用')}</span>
+          </div>
+        ))
+      )}
+      {(offset > 0 || data?.more) && (
+        <nav className={s.rule}>
+          <Button disabled={!offset} onClick={() => setPage(offset - 20)}>
+            {t('上一页')}
+          </Button>
+          <Button disabled={!data?.more} onClick={() => setPage(offset + 20)}>
+            {t('下一页')}
+          </Button>
+        </nav>
+      )}
+    </Sheet>
   );
 }

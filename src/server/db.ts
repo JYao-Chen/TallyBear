@@ -1,6 +1,7 @@
 import { Pool, type PoolClient } from 'pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
 const actorScope = new AsyncLocalStorage<string>();
+export const currentActor = () => actorScope.getStore();
 export function withActor<T>(actor: string, fn: () => Promise<T>) {
   return actorScope.run(actor, fn);
 }

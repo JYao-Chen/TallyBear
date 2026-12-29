@@ -16,6 +16,7 @@ admin /users GET PATCH POST
 public /health GET POST PUT PATCH DELETE
 public /login POST
 user /data GET PUT
+user /data/usage GET
 user /data/export POST
 user /data/export/:id GET
 user /activities GET POST PUT PATCH DELETE

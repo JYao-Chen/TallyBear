@@ -18,8 +18,28 @@ export const routes: Route[] = [
   ...methods(['GET', 'PUT', 'DELETE'], {
     pattern: '/category-rules',
     auth: 'user',
-    handler: async ({ user, body, req }) => {
+    handler: async ({ user, body, req, query }) => {
       if (req.method === 'GET') {
+        if (query.get('view') === 'history') {
+          const merchant = z
+            .string()
+            .max(120)
+            .parse(query.get('merchant') || '');
+          const offset = z.coerce
+            .number()
+            .int()
+            .nonnegative()
+            .parse(query.get('offset') || 0);
+          const { rows } = await db.query(
+            `SELECT t.id,t.payee,t.date::text AS date,f.final_category AS final,f.proposed_category AS proposed,f.corrected
+          FROM category_feedback f JOIN transactions t ON t.id=f.transaction_id AND t.book_id=f.book_id
+          JOIN members m ON m.book_id=t.book_id AND m.user_id=f.user_id
+          WHERE f.user_id=$1 AND f.basis='rule' AND NOT t.deleted AND ($2='' OR trim(t.payee)=$2)
+          ORDER BY f.confirmed_at DESC,t.id LIMIT 21 OFFSET $3`,
+            [user.id, merchant, offset],
+          );
+          return NextResponse.json({ items: rows.slice(0, 20), more: rows.length > 20 });
+        }
         const rules = (
           await db.query<CategoryRule>(
             'SELECT merchant,category,enabled,version FROM category_rules WHERE user_id=$1 ORDER BY merchant',

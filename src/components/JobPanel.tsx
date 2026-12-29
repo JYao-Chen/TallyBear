@@ -266,12 +266,16 @@ export function JobPanel({
 export function QueueSettings() {
   const { t: tr, locale } = useI18n();
   const [n, setN] = useState(2),
+    [images, setImages] = useState(1),
     [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
   useEffect(() => {
     request('queue-settings')
-      .then(d => setN(d.concurrency))
+      .then(d => {
+        setN(d.concurrency);
+        setImages(d.images);
+      })
       .catch(e => setMessage(e.message));
   }, []);
   return (
@@ -295,17 +299,20 @@ export function QueueSettings() {
         <form
           onSubmit={async e => {
             e.preventDefault();
-            const concurrency = Number(new FormData(e.currentTarget).get('concurrency'));
+            const form = new FormData(e.currentTarget);
+            const concurrency = Number(form.get('concurrency'));
+            const images = Number(form.get('images'));
             setBusy(true);
             try {
               const r = await fetch('/api/queue-settings', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ concurrency }),
+                body: JSON.stringify({ concurrency, images }),
               });
               const d = await r.json();
               if (!r.ok) throw new Error(d.error);
               setN(concurrency);
+              setImages(images);
               setMessage('并发数量已更新');
               setOpen(false);
             } catch (e) {
@@ -318,6 +325,10 @@ export function QueueSettings() {
           <label>
             {tr('同时处理的任务数')}
             <Input type="number" min={1} max={8} step={1} name="concurrency" defaultValue={n} required />
+          </label>
+          <label>
+            {tr('其中同时处理的图片任务上限')}
+            <Input type="number" min={1} max={8} step={1} name="images" defaultValue={images} required />
           </label>
           <Button type="submit" variant="primary" disabled={busy}>
             {tr('保存并发设置')}

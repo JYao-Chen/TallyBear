@@ -559,3 +559,78 @@ test(
     }
   },
 );
+
+test(
+  'image capacity leaves text work runnable, model usage and rule history stay personal',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { api, db, user, other, book, wallet } = await fixture();
+    const { withActor, withConnection } = await import('../src/server/db');
+    const { nextJob } = await import('../src/server/job-worker');
+    const { metered } = await import('../src/server/model-usage');
+    const { consumeChatResponse } = await import('../src/server/ai');
+    const run = await db.connect();
+    try {
+      await run.query('BEGIN');
+      await withConnection(run, async () => {
+        for (const [i, payload] of [{ images: ['test'] }, { image: 'test' }, { text: 'meal' }].entries()) {
+          await run.query(
+            "INSERT INTO ai_jobs(id,user_id,kind,book_id,payload,created_at) VALUES($1,$2,'assistant',$3,$4,'2011-01-01'::timestamp+interval '1 second'*$5)",
+            [randomUUID(), user.id, book, payload, i],
+          );
+        }
+        assert.ok((await nextJob(1)).payload.images);
+        assert.equal((await nextJob(1)).payload.text, 'meal');
+        assert.equal((await nextJob(2)).payload.image, 'test');
+      });
+    } finally {
+      await run.query('ROLLBACK');
+      run.release();
+    }
+    const now = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' });
+    const url = 'data/usage?from=' + now + '&to=' + now;
+    await withActor(user.id, async () => {
+      await metered('fixture-model', 'assistant', capture =>
+        consumeChatResponse(
+          new Response(
+            'data: {"choices":[{"delta":{"content":"demo"},"finish_reason":"stop"}]}\n\ndata: {"choices":[],"usage":{"prompt_tokens":16,"completion_tokens":4,"total_tokens":20,"cost":0.002,"currency":"CNY"}}\n\ndata: [DONE]\n\n',
+            { headers: { 'Content-Type': 'text/event-stream' } },
+          ),
+          () => {},
+          undefined,
+          capture,
+        ),
+      );
+      await assert.rejects(
+        metered('fixture-model', 'assistant', async () => {
+          throw Error('interrupted');
+        }),
+      );
+    });
+    const records = await api('GET', url);
+    assert.equal(records.length, 2);
+    assert.equal(records.find((x: { total: number }) => x.total === 20).cost, '0.002');
+    assert.equal(records.find((x: { failures: number }) => x.failures === 1).total, null);
+    assert.deepEqual(await api('GET', url, undefined, 200, other), []);
+    const entry = {
+      id: randomUUID(),
+      kind: 'expense',
+      amount: 600,
+      date: '2026-04-01',
+      accountId: wallet,
+      payee: 'Corner shop',
+      category: '餐饮',
+      categorySuggestion: {
+        category: '餐饮',
+        originalCategory: '其他',
+        confidence: 1,
+        basis: 'rule',
+        evidenceCount: 0,
+      },
+    };
+    await api('POST', 'books/' + book + '/transactions', { entries: [entry] });
+    const history = 'category-rules?view=history';
+    assert.equal((await api('GET', history)).items[0].payee, entry.payee);
+    assert.equal((await api('GET', history, undefined, 200, other)).items.length, 0);
+  },
+);

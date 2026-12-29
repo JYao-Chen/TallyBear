@@ -1,8 +1,15 @@
+import { modelUsage } from '@/server/model-usage';
 import { z } from 'zod';
 import { dataCenter, changeDataPreferences } from '@/server/data-center';
 import { requestExport, downloadExport } from '@/server/portable-export';
 import { type Route, uuid } from '../handler';
 export const routes: Route[] = [
+  {
+    method: 'GET',
+    pattern: '/data/usage',
+    auth: 'user',
+    handler: async ({ user, query }) => Response.json(await modelUsage(user.id, query)),
+  },
   {
     method: 'GET',
     pattern: '/data',

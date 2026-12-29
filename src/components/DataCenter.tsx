@@ -1,4 +1,5 @@
 'use client';
+import { ModelUsage } from './ModelUsage';
 import { useState, useEffect } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { Button, Card, CheckboxRow, Field, IconButton, Select, ConfirmDialog } from '@/ui';
@@ -201,6 +202,7 @@ export default function DataCenter() {
           )}
         </Card>
       )}
+      <ModelUsage />
       <Card title={t('操作记录')} className={s.log}>
         {data.events.length ? (
           data.events.map(row => (
