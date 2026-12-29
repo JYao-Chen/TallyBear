@@ -547,3 +547,9 @@ button.listRow[aria-current='true'] .listRowEnd {
 .sideSheet .sheetBody {display:flex;flex-direction:column;padding:0 0 var(--safe-bottom);min-height:0;}
 .sideSheet::backdrop {background:#15111c38;}
 :global(html[data-mode='dark']) .sheet::backdrop {background:#0008;}
+.sideSheet.sheet, .sheet[data-docked] {max-height:var(--visible-height,100dvh);}
+@media(min-width:960px){
+  .sheet[data-docked] {position:fixed;inset:0 0 0 auto;z-index:24;width:clamp(370px,36vw,600px);height:100dvh;margin:0;border-radius:0;}
+  .sheet[data-docked] .sheetInner {height:100%;}
+  :global(.app):has(~ .sheet[data-docked]),:global(.app):has(.sheet[data-docked]) {padding-right:clamp(370px,36vw,600px);}
+}

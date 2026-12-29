@@ -7,6 +7,7 @@ import s from './LedgerEntryDetail.module.css';
 import { useState, type ReactNode } from 'react';
 import { ExpenseClaimRecord } from './ExpenseClaims';
 import { Discussion } from './Discussion';
+import { EntryTools } from '@/features/records/EntryRecords';
 import { TransactionHistory } from './TransactionHistory';
 import { TransactionBalance } from './TransactionBalance';
 import { ReceiptAttachments } from './ReceiptAttachments';
@@ -39,6 +40,7 @@ export function LedgerEntryDetail({
   onEdit,
   onCopy,
   onAsk,
+  onRelated,
 }: {
   row: LedgerRow;
   activityName?: string;
@@ -58,6 +60,7 @@ export function LedgerEntryDetail({
   onEdit: () => void;
   onCopy?: () => void;
   onAsk?: () => void;
+  onRelated?: (id: string) => void;
 }) {
   const { t: tr } = useI18n(),
     book = row.book_id || detailBook?.id || '';
@@ -82,7 +85,15 @@ export function LedgerEntryDetail({
       </div>
     ) : undefined;
   return (
-    <Sheet open wide closeLabel={tr('关闭弹窗')} title={tr('这笔小记录')} onClose={onClose} footer={actions}>
+    <Sheet
+      open
+      wide
+      dockable
+      closeLabel={tr('关闭弹窗')}
+      title={tr('这笔小记录')}
+      onClose={onClose}
+      footer={actions}
+    >
       <ConfirmDialog
         open={deleting}
         title={tr('删除记录')}
@@ -109,6 +120,7 @@ export function LedgerEntryDetail({
         canWrite={canWrite && (row.kind !== 'expense' || claimEditable)}
         overview={
           <>
+            {onRelated && <EntryTools book={book} id={row.id} onOpen={onRelated} canWrite={canWrite} />}
             <TransactionHistory book={book} id={row.id} />
             {onAsk && (
               <Button variant="ghost" onClick={onAsk}>

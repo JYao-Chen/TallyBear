@@ -221,6 +221,9 @@ export function useSavedDraft<T>(
       await current?.save();
       if (current?.dirty) throw Error(current.error || '草稿尚未保存，请重试');
     },
+    sync: (version: number) => {
+      if (current?.ready && !current.dirty && version > current.version) void current.load('sync');
+    },
     overwrite: () => current?.save(true),
     reload: () => current?.load('reload'),
   };

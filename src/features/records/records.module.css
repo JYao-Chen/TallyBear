@@ -1,0 +1,10 @@
+.fx,.edit,.edit label {display:grid;min-width:0;gap:var(--space-2);}
+.edit {padding:var(--space-3) 0;border:0;gap:var(--space-4);}
+.fx {grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));align-items:end;}
+.fx>.row {grid-column:1/-1;}
+.row {display:flex;align-items:center;gap:6px 10px;flex-wrap:wrap;margin-block:5px;}
+.row>input {flex:1 1 185px;min-width:0;}
+.row a,.external {display:inline-flex;align-items:center;gap:6px;color:var(--accent);min-height:var(--touch);font-size:var(--text-sm);}
+.result {width:100%;display:grid;align-items:center;grid-template-columns:minmax(0,1fr) auto auto;gap:10px;text-align:start;border:0;border-bottom:1px solid var(--line);border-radius:0;color:var(--ink);padding:14px 0;background:none;overflow-wrap:anywhere;font-size:var(--text-md);}
+.result small {display:block;color:var(--muted);margin-top:4px;}
+.result:hover{background:var(--surface-sunk);}

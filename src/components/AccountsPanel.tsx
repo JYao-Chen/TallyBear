@@ -42,6 +42,7 @@ const yuan = (n: number) =>
   new Intl.NumberFormat(getLocale(), { style: 'currency', currency: deployment().currency }).format(n / 100);
 const signedCents = (s: string) => (s.startsWith('-') ? -amountToCents(s.slice(1)) : amountToCents(s));
 export function AccountsPanel({
+  remoteRevision = 0,
   book,
   books,
   month,
@@ -50,6 +51,7 @@ export function AccountsPanel({
 }: {
   book: string;
   books?: readonly { id: string }[];
+  remoteRevision?: number;
   month: string;
   onSelect?: (row: LedgerRow) => void;
   onChanged: () => Promise<void>;
@@ -91,7 +93,7 @@ export function AccountsPanel({
       .then(r => r.json())
       .then(d => setFamilies(d.items || []))
       .catch(e => setError(e.message));
-  }, []);
+  }, [remoteRevision]);
 
   const historyAccount = useRef('');
   const [mergeTarget, setMergeTarget] = useState(''),

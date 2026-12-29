@@ -30,6 +30,7 @@ user /assets/merge POST
 user /assets/report GET
 user /book-movements/:id GET
 user /draft-summary GET
+user /sync GET
 user /books GET POST
 user /category-rules GET PUT DELETE
 user /books/:book/accounts GET
@@ -53,6 +54,9 @@ user /books/:book/receipts GET
 user /books/:book/reconciliation GET POST
 user /books/:book/recurring GET
 user /books/:book/refund-options GET
+user /books/:book/classify PUT
+user /books/:book/records GET PUT
+user /books/:book/similar GET
 user /books/:book/report GET
 user /books/:book/reuse POST
 user /books/:book/review POST

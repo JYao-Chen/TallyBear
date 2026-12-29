@@ -1,3 +1,5 @@
+import { applyTransactionChange, transactionForAction } from '@/server/transaction-changes';
+import { listPersonalRecords, savePersonalRecord, similarEntries } from '@/server/entry-records';
 import { attachEntryInstallment } from '@/server/entry-installment';
 import { itemCategoryError } from '@/lib/item-categories';
 import { claimBookVisibility } from '@/server/claim-visibility';
@@ -26,6 +28,58 @@ import { lockBook, validateRefund, insertEntry } from '@/server/ledger';
 import { type Route, methods, uuid } from '../handler';
 
 export const routes: Route[] = [
+  {
+    method: 'PUT',
+    pattern: '/books/:book/classify',
+    auth: 'user',
+    handler: async ({ params: { book }, user, body }) => {
+      const data = z
+        .object({ id: uuid, version: z.number().int(), category: z.string().trim().min(1).max(60) })
+        .parse(body);
+      return NextResponse.json(
+        await transaction(async c => {
+          await lockBook(c, book);
+          const source = await transactionForAction(c, book, data.id);
+          if (source.kind !== 'expense' && source.kind !== 'income') throw new Failure('请在原消费调整分类');
+          if (source.line_items?.some((i: { category?: string }) => i.category))
+            throw new Failure('这笔交易有商品分类，请在详情中修改商品明细');
+          return applyTransactionChange(c, book, user.id, {
+            operation: 'update',
+            transactionId: data.id,
+            version: data.version,
+            category: data.category,
+          });
+        }),
+      );
+    },
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/records',
+    auth: 'user',
+    handler: async ({ params: { book }, user, query }) =>
+      NextResponse.json(await listPersonalRecords(user.id, book, query)),
+  },
+  {
+    method: 'PUT',
+    pattern: '/books/:book/records',
+    auth: 'user',
+    handler: async ({ params: { book }, user, body }) =>
+      NextResponse.json(await savePersonalRecord(user.id, book, body)),
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/similar',
+    auth: 'user',
+    handler: async ({ params: { book }, query }) =>
+      NextResponse.json(
+        await similarEntries(
+          book,
+          uuid.parse(query.get('id')),
+          z.enum(['payee', 'product']).parse(query.get('kind')),
+        ),
+      ),
+  },
   {
     method: 'GET',
     pattern: '/books/:book/history',

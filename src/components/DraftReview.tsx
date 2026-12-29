@@ -16,6 +16,7 @@ import type { CategorySuggestion } from '@/lib/category-learning';
 import { Pencil, RotateCcw, Trash2 } from 'lucide-react';
 
 export type Draft = {
+  foreign?: import('@/lib/entry-records').ForeignAmount | null;
   installment?: import('@/lib/entry-installment').EntryInstallment | null;
   claimRecipientId?: string | null;
   preferenceSuggestions?: import('@/lib/preference-learning').PreferenceSuggestion[];

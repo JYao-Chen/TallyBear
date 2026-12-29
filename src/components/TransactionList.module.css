@@ -186,3 +186,5 @@
 :global(#analysis-records[data-dense]) .icon {width:26px;height:26px;}
 :global(#analysis-records[data-dense]) .list {gap:6px;}
 :global(#analysis-records[data-dense]) .groupHead {padding-block:4px;}
+.row[data-gestures] {touch-action:pan-y pinch-zoom;-webkit-touch-callout:none;user-select:none;}
+@media(max-width:730px){.title{white-space:normal;word-break:break-word;overflow:visible;}}

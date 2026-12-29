@@ -20,6 +20,7 @@ export const pageIcons: Record<PageKey, typeof Home> = {
   home: Home,
   entries: ListOrdered,
   reconcile: ScanSearch,
+  archive: BookOpen,
   entry: NotebookPen,
   insights: ChartNoAxesCombined,
   products: ShoppingBag,

@@ -26,7 +26,7 @@ export async function run({ page, go, lang, shot, w, db, uid }) {
   await page
     .getByRole('form')
     .first()
-    .getByRole('textbox', { name: t('账目标题', 'Entry title'), exact: true })
+    .getByRole('textbox', { name: t('账目标题', 'Transaction title'), exact: true })
     .fill(sample);
   await button('金额计算器', 'Amount calculator').click();
   const pad = page.getByRole('dialog', { name: t('金额计算器', 'Amount calculator') });

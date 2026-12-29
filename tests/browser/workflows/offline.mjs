@@ -5,7 +5,7 @@ export async function run({ page, context, go, lang, shot, w, db, book, uid }) {
   const name = 'offline-' + w;
   await go('/entry');
   await button('手动填写', 'Fill manually').click();
-  const title = page.getByRole('textbox', { name: en ? 'Entry title' : '账目标题', exact: true });
+  const title = page.getByRole('textbox', { name: en ? 'Transaction title' : '账目标题', exact: true });
   await title.waitFor();
   await context.setOffline(true);
   await title.fill(name);

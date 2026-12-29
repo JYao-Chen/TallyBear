@@ -1,4 +1,5 @@
 'use client';
+import type { ReportView } from '@/lib/report-view';
 import { SpendingCalendar } from './SpendingCalendar';
 import { SavedFilters } from './SavedFilters';
 import { PeriodDigest } from './PeriodDigest';
@@ -47,6 +48,7 @@ import { LIST_PAGE_SIZE } from '@/lib/pagination';
 export type ReportScope = 'book' | 'personal_wallet' | 'personal_expense';
 export type AnalysisResult = { report: LedgerReport; from: string; to: string; query: string };
 export function RecordsPanel({
+  remember,
   userId,
   book,
   month,
@@ -78,6 +80,7 @@ export function RecordsPanel({
   initialView = 'overview',
 }: {
   userId: string;
+  remember: ReportView;
   currentBook?: string;
   onPeriodChange?: (range: ReportRange) => void;
   onBooksChange?: (ids: string[]) => void;
@@ -108,8 +111,11 @@ export function RecordsPanel({
   onReportChange?: (value: AnalysisResult) => void;
 }) {
   const { t: tr } = useI18n();
-  const [view, setView] = useState<string>(initialView);
-  const [sort, setSort] = useState<DetailSort>('date_desc');
+  const viewScope = [scope, basis, ...(bookIds || [book])].join('/');
+  const [previous] = useState(() => (remember.filters?.scope === viewScope ? remember.filters : undefined));
+  const scroll = useRef(previous ? remember.scroll : undefined);
+  const [view, setView] = useState<string>(previous?.view ?? initialView);
+  const [sort, setSort] = useState<DetailSort>(previous?.sort ?? 'date_desc');
   const [selecting, setSelecting] = useState(false),
     [selection, setSelection] = useState<Set<string>>(new Set());
   const [personalAccounts, setPersonalAccounts] = useState<(AccountIdentity & { id: string })[]>([]),
@@ -118,39 +124,70 @@ export function RecordsPanel({
   const range = monthRange(month);
   const [localRange, setLocalRange] = useState(range);
   const { from, to } = dateRange || localRange;
-  const [kind, setKind] = useState('all'),
-    [account, setAccount] = useState('all'),
-    [category, setCategory] = useState<string[]>([]),
-    [q, setQ] = useState(''),
-    [search, setSearch] = useState(''),
-    [offset, setOffset] = useState(0),
+  const [kind, setKind] = useState(previous?.kind ?? 'all'),
+    [account, setAccount] = useState(previous?.account ?? 'all'),
+    [category, setCategory] = useState<string[]>(previous?.category ?? []),
+    [q, setQ] = useState(previous?.q ?? ''),
+    [search, setSearch] = useState(previous?.q ?? ''),
+    [offset, setOffset] = useState(previous?.offset ?? 0),
     [report, setReport] = useState<LedgerReport | null>(null),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(''),
     [exporting, setExporting] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [more, setMore] = useState(false);
-  const [amounts, setAmounts] = useState({ min: '', max: '' });
+  const [amounts, setAmounts] = useState(previous?.amounts ?? { min: '', max: '' });
   const [draftAmounts, setDraftAmounts] = useState(amounts);
   const [amountError, setAmountError] = useState('');
   const entries = initialView === 'entries' && !!onPeriodChange;
   const filterKey =
     'tallybear:filters:' + userId + ':' + scope + ':' + [...(bookIds || [book])].sort().join(',');
-  const [calendar, setCalendar] = useState(false);
-  const [dense, setDense] = useState(false);
+  const [calendar, setCalendar] = useState(previous?.calendar ?? false);
+  const [dense, setDense] = useState(previous?.dense ?? false);
   const top = useRef<HTMLElement>(null);
   useEffect(() => {
-    const value = monthRange(month);
-    setLocalRange(value);
-    setOffset(0);
-  }, [month]);
+    remember.filters = {
+      view,
+      sort,
+      kind,
+      account,
+      category,
+      q,
+      offset,
+      amounts,
+      dense,
+      calendar,
+      scope: viewScope,
+    };
+  }, [view, sort, kind, account, category, q, offset, amounts, dense, calendar, remember, viewScope]);
   useEffect(() => {
+    if (!report || loading) return;
+    const target = scroll.current;
+    const pathname = location.pathname;
+    const capture = () => {
+      if (location.pathname === pathname) remember.scroll = window.scrollY;
+    };
+    const frame = requestAnimationFrame(() => {
+      if (target !== undefined) {
+        window.scrollTo({ top: target, behavior: 'instant' });
+        scroll.current = undefined;
+      }
+      capture();
+      window.addEventListener('scroll', capture, { passive: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', capture);
+    };
+  }, [report, loading, remember]);
+  useEffect(() => {
+    if (q === search) return;
     const timer = setTimeout(() => {
       setSearch(q);
       setOffset(0);
     }, 300);
     return () => clearTimeout(timer);
-  }, [q]);
+  }, [q, search]);
   const externalOptions = scope !== 'book' || (bookIds?.length || 0) > 1 || book !== currentBook;
   useEffect(() => {
     if (!externalOptions) return;
@@ -227,8 +264,10 @@ export function RecordsPanel({
       });
     return () => controller.abort();
   }, [book, query, revision, restored]);
+  const lastPeriod = useRef(from + to);
   useEffect(() => {
-    setOffset(0);
+    if (lastPeriod.current !== from + to) setOffset(0);
+    lastPeriod.current = from + to;
   }, [from, to]);
   useEffect(() => {
     setSelection(new Set());

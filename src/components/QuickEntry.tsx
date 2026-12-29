@@ -1,5 +1,7 @@
 'use client';
 import styles from './QuickEntry.module.css';
+import { ForeignFields } from '@/features/records/ForeignFields';
+import { convertForeign } from '@/lib/entry-records';
 import { AmountPad } from './AmountPad';
 import type { LedgerRow } from '@/lib/ledger-types';
 import { Button, Field, Input, Segmented, FilledBadge } from '@/ui';
@@ -174,6 +176,7 @@ export function QuickEntry({
     [error, setError] = useState(''),
     [saved, setSaved] = useState(false),
     [walletNotice, setWalletNotice] = useState('');
+  const [foreign, setForeign] = useState(seed?.foreign || null);
   const [installment, setInstallment] = useState(seed?.installment || null);
   const [draftAction, setDraftAction] = useState<'create' | 'skip' | 'merge'>(
     reviewDraft?.action || 'create',
@@ -236,6 +239,7 @@ export function QuickEntry({
     }
     pendingId.current ??= id();
     change.current?.({
+      foreign,
       claimRecipientId: kind === 'expense' ? claimRecipient || null : null,
       targetBook: destination,
       id: pendingId.current,
@@ -265,6 +269,7 @@ export function QuickEntry({
     });
   }, [
     kind,
+    foreign,
     installment,
     amount,
     date,
@@ -351,12 +356,14 @@ export function QuickEntry({
           account === target)
       )
         throw new Error(tr('请选择付款钱包和要还款的信用账户'));
+      if (foreign && convertForeign(foreign) !== cents) throw Error(tr('请核对原币金额、汇率与本位币金额'));
       if (draftAction === 'merge' && (!mergeId || !mergeVersion)) throw new Error(tr('请选择已有记录'));
       if (draftAction !== 'skip' && draftAction !== 'merge' && !cents) throw new Error('请输入大于0的金额');
       pendingId.current ??= initial?.id || id();
       await onSave(
         {
           ...seed,
+          foreign,
           ...(reviewDraft
             ? {
                 action: draftAction,
@@ -409,6 +416,7 @@ export function QuickEntry({
         setChanged(new Set());
         setFilled(new Set());
         setInstallment(null);
+        setForeign(null);
         if (!again) setDate(recordingDate());
         setClaimRecipient('');
         setAmount('');
@@ -492,6 +500,7 @@ export function QuickEntry({
     date === recordingDate() &&
     destination === book &&
     !claimRecipient &&
+    !foreign &&
     !openExtras.size &&
     !extras.some(e => e.summary) &&
     !attachmentIds.length;
@@ -754,6 +763,16 @@ export function QuickEntry({
                 />
               </div>
             </div>
+            {!reviewDraft && !initial && !compact && (
+              <ForeignFields
+                value={foreign}
+                change={setForeign}
+                apply={cents => {
+                  mark('amount');
+                  setAmount((cents / 100).toFixed(2));
+                }}
+              />
+            )}
             {last && !compact && (
               <Button
                 className={styles.repeat}

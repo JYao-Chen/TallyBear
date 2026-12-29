@@ -1,6 +1,7 @@
 'use client';
 import s from './SpendingAnalysis.module.css';
 import { Button, CheckboxRow, IconButton, Money, Segmented, Sheet, Stat } from '@/ui';
+import type { ReportView } from '@/lib/report-view';
 import { useEffect, useState } from 'react';
 import { BookOpen, ChevronDown, ChevronLeft, ChevronRight, Info } from 'lucide-react';
 import { useI18n } from './LanguageProvider';
@@ -25,6 +26,7 @@ import { deployment } from '@/lib/deployment';
 // Finish: desktop/mobile, Chinese/English, behavioral review and surface documentation.
 type Mode = 'book' | 'personal_expense' | 'funds';
 type Props = {
+  memory: Map<string, ReportView>;
   userId: string;
   book: string;
   books: ManagedBook[];
@@ -44,16 +46,20 @@ type Props = {
 export function SpendingAnalysis(props: Props) {
   const { locale, t: tr } = useI18n(),
     t = tr;
-  const [bookBasis, setBookBasis] = useState<'period_expense' | 'cashflow'>('period_expense');
+  const pageKey = [props.userId, props.book, props.month, props.initialView].join('/');
+  const [remember] = useState<ReportView>(() => props.memory.get(pageKey) ?? {});
+  const [bookBasis, setBookBasis] = useState<'period_expense' | 'cashflow'>(
+    remember.basis || 'period_expense',
+  );
   const [periodOpen, setPeriodOpen] = useState(false);
   const [explaining, setExplaining] = useState(false);
-  const [mode, setMode] = useState<Mode>('book'),
-    [range, setRange] = useState(() => monthRange(props.month));
-  const [selectedBooks, setSelectedBooks] = useState<string[]>([props.book]),
+  const [mode, setMode] = useState<Mode>(remember.scope || 'book'),
+    [range, setRange] = useState(() => remember.range ?? monthRange(props.month));
+  const [selectedBooks, setSelectedBooks] = useState<string[]>(remember.books ?? [props.book]),
     [choosing, setChoosing] = useState(false);
   const [result, setResult] = useState<AnalysisResult | null>(null),
     [loading, setLoading] = useState(true);
-  const [owner, setOwner] = useState('personal'),
+  const [owner, setOwner] = useState(remember.owner || 'personal'),
     [families, setFamilies] = useState<{ id: string; name: string }[]>([]);
   useEffect(() => {
     const controller = new AbortController();
@@ -65,6 +71,10 @@ export function SpendingAnalysis(props: Props) {
       .catch(() => {});
     return () => controller.abort();
   }, []);
+  useEffect(() => {
+    Object.assign(remember, { basis: bookBasis, scope: mode, range, books: selectedBooks, owner });
+    props.memory.set(pageKey, remember);
+  }, [bookBasis, mode, range, selectedBooks, owner, remember, pageKey, props.memory]);
   const availableIds = selectedBooks.filter(id => props.books.some(b => b.id === id));
   const ids = availableIds.length
     ? availableIds
@@ -120,6 +130,7 @@ export function SpendingAnalysis(props: Props) {
   if (props.initialView === 'entries' && mode !== 'funds') {
     return (
       <RecordsPanel
+        remember={remember}
         {...props}
         book={ids[0]}
         bookIds={ids}
@@ -320,6 +331,7 @@ export function SpendingAnalysis(props: Props) {
       ) : (
         <>
           <RecordsPanel
+            remember={remember}
             initialView={props.initialView}
             scopeControls={modeControls}
             summary={

@@ -138,6 +138,15 @@ export async function moveInTransaction(
     targetBook,
     ids,
   ]);
+  await c.query(
+    `UPDATE receipt_files SET book_id=$1 WHERE id IN
+    (SELECT invoice_file FROM personal_entry_records WHERE transaction_id=ANY($2::uuid[]) AND invoice_file IS NOT NULL)`,
+    [targetBook, ids],
+  );
+  await c.query(
+    'UPDATE personal_entry_records SET book_id=$1,version=version+1 WHERE transaction_id=ANY($2::uuid[])',
+    [targetBook, ids],
+  );
   await c.query('UPDATE category_feedback SET book_id=$1 WHERE transaction_id=ANY($2::uuid[])', [
     targetBook,
     ids,

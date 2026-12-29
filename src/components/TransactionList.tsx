@@ -8,7 +8,9 @@ import { AccountIcon, CategoryIcon, TransferIcon } from './VisualSelect';
 import { ChevronRight } from 'lucide-react';
 import type { LedgerRow } from '@/lib/ledger-types';
 import s from './TransactionList.module.css';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { EntryMenuContext } from './EntryDetailContext';
+import { useEntryGestures } from '@/features/records/QuickActions';
 const yuan = (n: number) =>
   new Intl.NumberFormat(getLocale(), { style: 'currency', currency: deployment().currency }).format(n / 100);
 
@@ -55,16 +57,25 @@ export function TransactionRow({
   meta,
   value,
   onClick,
+  onActions,
 }: {
   title: string;
   icon: ReactNode;
   meta: ReactNode;
   value: ReactNode;
   onClick: () => void;
+  onActions?: () => void;
 }) {
   const { t: tr } = useI18n();
   return (
-    <button type="button" className={s.row} onClick={onClick} aria-label={tr('查看{0}详情', [title])}>
+    <button
+      type="button"
+      {...useEntryGestures(onActions)}
+      data-gestures={!!onActions || undefined}
+      className={s.row}
+      onClick={onClick}
+      aria-label={tr('查看{0}详情', [title])}
+    >
       <span className={s.icon} aria-hidden>
         {icon}
       </span>
@@ -99,6 +110,7 @@ export function TransactionList({
   daily?: { date: string; expense: number; income: number }[];
 }) {
   const { t: tr, locale } = useI18n();
+  const menu = useContext(EntryMenuContext);
   const totals = new Map(daily?.map(d => [d.date, d]));
   const name = (r: LedgerRow) => r.title || r.payee || r.product || r.category;
   const row = (r: LedgerRow) => {
@@ -115,6 +127,9 @@ export function TransactionList({
         )}
         <TransactionRow
           title={name(r)}
+          onActions={
+            menu && !selection && !r.cost_row_key && !r.family_movement_id ? () => menu(r) : undefined
+          }
           onClick={() => onSelect(r)}
           icon={r.kind === 'transfer' ? <TransferIcon /> : <CategoryIcon name={r.category} size={36} />}
           meta={

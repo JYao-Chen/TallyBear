@@ -23,6 +23,27 @@ import { type Route, methods, imageJsonLimit, uuid, name } from '../handler';
 export const routes: Route[] = [
   {
     method: 'GET',
+    pattern: '/sync',
+    auth: 'user',
+    handler: async ({ query, user }) => {
+      const book = uuid.parse(query.get('book'));
+      const { rows } = await db.query(
+        `SELECT
+    (SELECT changed_at::text FROM workspace_updates WHERE scope='access' AND resource=$1) AS access,
+    (SELECT max(changed_at)::text FROM workspace_updates WHERE
+        (scope='user' AND resource=$1) OR
+        (scope='book' AND resource IN(SELECT book_id FROM members WHERE user_id=$1)) OR
+        (scope='wallet' AND resource IN(SELECT id FROM accounts WHERE owner_id=$1 OR family_id IN(SELECT family_id FROM family_members WHERE user_id=$1))) OR
+        (scope='family' AND resource IN(SELECT family_id FROM family_members WHERE user_id=$1))
+      ) AS data,
+    COALESCE((SELECT jsonb_object_agg(d.section,d.version) FROM entry_drafts d JOIN members m ON m.book_id=d.book_id AND m.user_id=d.user_id WHERE d.user_id=$1 AND d.book_id=$2),'{}'::jsonb) AS drafts`,
+        [user.id, book],
+      );
+      return NextResponse.json(rows[0], { headers: { 'Cache-Control': 'private, no-store' } });
+    },
+  },
+  {
+    method: 'GET',
     pattern: '/draft-summary',
     auth: 'user',
     handler: async ({ user }) => NextResponse.json(await draftSummary(user.id)),
