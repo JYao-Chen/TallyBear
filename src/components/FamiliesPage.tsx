@@ -23,7 +23,8 @@ import { PagedList } from './PagedList';
 import { useI18n } from './LanguageProvider';
 import { useEffect, useState } from 'react';
 import { Plus, Users, BookOpen, ArrowLeft, Link2, Settings2, Mail } from 'lucide-react';
-import { Avatar, AvatarField } from './ManagementPages';
+import { Avatar } from './BookIdentity';
+import { AvatarField } from './ManagementPages';
 import { SymbolIcon } from './VisualSelect';
 import { FormSelect } from './FormSelect';
 

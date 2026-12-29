@@ -1,4 +1,9 @@
 'use client';
+import { LoadingRows, ReadFailure } from '@/ui/LoadState';
+import { api } from '@/lib/client-api';
+import { useResource } from '@/hooks/useResource';
+import Link from 'next/link';
+import { pathForPage } from '@/lib/routes';
 import type { ReportView } from '@/lib/report-view';
 import { SpendingPatterns } from './SpendingPatterns';
 import { SpendingCalendar } from './SpendingCalendar';
@@ -119,8 +124,6 @@ export function RecordsPanel({
   const [sort, setSort] = useState<DetailSort>(previous?.sort ?? 'date_desc');
   const [selecting, setSelecting] = useState(false),
     [selection, setSelection] = useState<Set<string>>(new Set());
-  const [personalAccounts, setPersonalAccounts] = useState<(AccountIdentity & { id: string })[]>([]),
-    [personalCategories, setPersonalCategories] = useState<{ name: string }[]>([]);
   const [restored, setRestored] = useState(0);
   const range = monthRange(month);
   const [localRange, setLocalRange] = useState(range);
@@ -190,31 +193,25 @@ export function RecordsPanel({
     return () => clearTimeout(timer);
   }, [q, search]);
   const externalOptions = scope !== 'book' || (bookIds?.length || 0) > 1 || book !== currentBook;
-  useEffect(() => {
-    if (!externalOptions) return;
-    const controller = new AbortController();
-    Promise.all([
-      entries ? Promise.resolve([]) : fetch('/api/assets', { signal: controller.signal }).then(r => r.json()),
-      fetch('/api/search-options?book=' + (entries && bookIds?.length === 1 ? book : 'all'), {
-        signal: controller.signal,
-      }).then(r => r.json()),
-    ])
-      .then(([assetRows, options]) => {
-        if (controller.signal.aborted) return;
-        setPersonalAccounts(
-          entries ? options.accounts || [] : assetRows.filter((a: any) => a.ownership === 'personal'),
-        );
-        setPersonalCategories((options.categories || []).map((name: string) => ({ name })));
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [externalOptions, book, scope, bookIds?.join(','), revision, entries]);
+  const assets = useResource<(AccountIdentity & { id: string; ownership: string })[]>(
+    externalOptions && !entries ? 'assets' : null,
+    revision,
+  );
+  const choices = useResource<{ accounts: (AccountIdentity & { id: string })[]; categories: string[] }>(
+    externalOptions ? 'search-options?book=' + (entries && bookIds?.length === 1 ? book : 'all') : null,
+    revision,
+  );
+  const personalAccounts = entries
+    ? (choices.data?.accounts ?? [])
+    : (assets.data?.filter(a => a.ownership === 'personal') ?? []);
+  const personalCategories = choices.data?.categories.map(name => ({ name })) ?? [];
   const queryParams = new URLSearchParams({
     from,
     to,
     sort,
     kind,
     account,
+    ...(entries ? { compact: '1' } : {}),
     q: search,
     offset: String(offset),
     limit: String(LIST_PAGE_SIZE),
@@ -239,10 +236,8 @@ export function RecordsPanel({
       setReport(null);
       return;
     }
-    fetch('/api/books/' + book + '/report?' + query, { signal: controller.signal })
-      .then(async r => {
-        const value = await r.json();
-        if (!r.ok) throw new Error(value.error);
+    api<LedgerReport>('books/' + book + '/report?' + query, 'GET', undefined, controller.signal)
+      .then(value => {
         if (controller.signal.aborted) return;
         if (offset && offset >= value.totals.count) {
           setOffset(Math.max(0, Math.floor((value.totals.count - 1) / LIST_PAGE_SIZE) * LIST_PAGE_SIZE));
@@ -318,6 +313,8 @@ export function RecordsPanel({
   };
   const filterFields = (
     <div className={s.fields}>
+      {assets.error && <ReadFailure error={assets.error} retry={assets.retry} />}
+      {choices.error && <ReadFailure error={choices.error} retry={choices.retry} />}
       <Select
         aria-label={tr('收支类型')}
         value={kind}
@@ -412,9 +409,7 @@ export function RecordsPanel({
         </div>
       )}
       {loading ? (
-        <div className={s.status} role="status">
-          {tr('正在查找记录…')}
-        </div>
+        <LoadingRows count={5} />
       ) : report?.rows.length ? (
         <TransactionList
           rows={report.rows}
@@ -434,7 +429,27 @@ export function RecordsPanel({
           }
         />
       ) : (
-        !error && <EmptyState title={tr('这个范围内暂无记录，可以调整日期或筛选条件。')} />
+        !error && (
+          <EmptyState
+            pose="peek"
+            title={tr('暂无匹配流水')}
+            action={
+              <div className={s.actions}>
+                {category.length ||
+                search ||
+                amounts.min ||
+                amounts.max ||
+                account !== 'all' ||
+                kind !== 'all' ? (
+                  <Button onClick={clear}>{tr('清除筛选')}</Button>
+                ) : (
+                  <Button onClick={() => setFiltersOpen(true)}>{tr('筛选')}</Button>
+                )}
+                {canWrite && <Link href={pathForPage('entry')}>{tr('记一笔')}</Link>}
+              </div>
+            }
+          />
+        )
       )}
       {report && report.totals.count > LIST_PAGE_SIZE && (
         <div className={s.actions}>
@@ -783,11 +798,7 @@ export function RecordsPanel({
           </Button>
         </>
       )}
-      {error && (
-        <p role="alert" className={s.error}>
-          {tr(error)}
-        </p>
-      )}
+      {error && <ReadFailure error={error} retry={() => setRestored(v => v + 1)} />}
       {(!periodOnly || entries) && !!report?.excludedCosts?.length && (
         <aside className={s.notice}>
           {tr('部分分摊的原账单已变化，暂按原付款统计，请在计划与分摊中重新核对。')}

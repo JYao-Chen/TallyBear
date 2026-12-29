@@ -191,3 +191,8 @@
 @media(max-width:360px){
   .capture .upload svg {display:none;}
 }
+@media(max-width:730px){
+ .captureSubmit {position:sticky;bottom:calc(var(--mobile-nav-height,64px) + var(--safe-bottom) + 8px);z-index:4;min-height:48px;}
+ :global(html[data-keyboard]) .captureSubmit {bottom:calc(var(--keyboard-inset,0px) + 8px);}
+ .modes button {white-space:normal;line-height:1.35;}
+}

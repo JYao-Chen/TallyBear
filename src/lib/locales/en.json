@@ -3546,5 +3546,14 @@
   "期初": "Opening",
   "期末": "Closing",
   "净值": "Net worth",
-  "本人钱包之间的转账与还款抵消，对净值无影响。": "Transfers and repayments between your wallets cancel out in net worth."
+  "本人钱包之间的转账与还款抵消，对净值无影响。": "Transfers and repayments between your wallets cancel out in net worth.",
+  "页面载入失败": "Could not load this page",
+  "重新载入账目": "Retry entries",
+  "继续显示 {0} 项": "Show {0} more",
+  "暂无匹配流水": "No matching entries",
+  "本月还没有记录": "No entries this month",
+  "请重新登录": "Sign in again.",
+  "服务器未返回可用数据，请重试": "The server response was unreadable. Try again.",
+  "添加到主屏幕": "Add to Home Screen",
+  "在浏览器中打开分享菜单，选择“添加到主屏幕”，再点“添加”。": "Open the browser’s Share menu, select Add to Home Screen, then tap Add."
 }

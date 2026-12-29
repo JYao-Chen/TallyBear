@@ -5,7 +5,7 @@ import { PanelLeftClose, PanelLeftOpen, NotebookPen, Plus, MessageCircle } from 
 import { useState, useEffect, type ReactNode } from 'react';
 import { useI18n } from '@/components/LanguageProvider';
 import { useTheme } from '@/components/ThemeProvider';
-import { Avatar } from '@/components/ManagementPages';
+import { Avatar } from '@/components/BookIdentity';
 import { themes } from '@/lib/themes';
 import { pathForPage, sectionOf, sections, type PageKey } from '@/lib/routes';
 import { Bear } from '@/ui';

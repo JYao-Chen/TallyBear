@@ -1,6 +1,6 @@
 'use client';
 import { useCallback, useEffect, useState } from 'react';
-import { Avatar } from './ManagementPages';
+import { Avatar } from './BookIdentity';
 import { MessageCircle } from 'lucide-react';
 import { Discussion, discussionRequest } from './Discussion';
 import { Button, Sheet } from '@/ui';

@@ -1,55 +1,29 @@
 'use client';
 import { HomeDashboard } from '@/features/home/HomeDashboard';
 import { HomeTaskCenter } from './HomeTaskCenter';
-import { SectionTabs } from './SectionTabs';
 import { QuickActions } from '@/features/records/QuickActions';
 import { EntryArchive } from '@/features/records/EntryRecords';
 import { EntryDetailContext, EntryMenuContext } from './EntryDetailContext';
-import { LedgerEntryDetail } from './LedgerEntryDetail';
 import { copyEntryDraft, resolveEntryDetail } from '@/lib/entry-detail';
 import { ExpenseClaimsSent, ExpenseClaimsInbox, ExpenseClaimDetail } from './ExpenseClaims';
-import { ProfileLocation } from './ProfileLocation';
 import type { ProfileContext } from '@/lib/personal-profile';
-import { Discussion } from './Discussion';
 import { DiscussionInbox } from './DiscussionInbox';
-import { FamilyMovementDetails } from './FamilyMovementDetails';
 import { HomeFamilyInbox } from './HomeFamilyInbox';
-import { FamilyFinanceEntry } from './FamilyFinanceEntry';
-import { ProductPrices } from './ProductPrices';
-import { SpendingAnalysis } from './SpendingAnalysis';
 import { deviceDateTime } from '@/lib/entry-time';
-import { InstallmentsPanel } from './InstallmentsPanel';
 import { DateField } from './DateField';
 import { deployment, formatMoney, currencySymbol } from '@/lib/deployment';
 import { getLocale } from '@/lib/i18n';
 import { useI18n } from './LanguageProvider';
-import { FamiliesPage } from './FamiliesPage';
 import { FormSelect } from './FormSelect';
 
 import { GlobalSearch } from './GlobalSearch';
-import { VoiceEntry } from './VoiceEntry';
-import { JobPanel, QueueSettings } from './JobPanel';
+import { JobPanel } from './JobPanel';
 import { useTheme } from './ThemeProvider';
 import { themes, validTheme } from '@/lib/themes';
 import { uploadReceipt } from '@/lib/upload-receipt';
-import { HelpPage } from './HelpPage';
-import { BookOpen, UserRound } from 'lucide-react';
-import { FinanceChat } from './FinanceChat';
-import {
-  Avatar,
-  BookSwitcher,
-  ProfilePage,
-  ModelSettingsPanel,
-  type ModelConfig,
-  BooksPage,
-  UsersPage,
-  type ManagedUser,
-  type ManagedBook,
-} from './ManagementPages';
-import { AllocationPanel } from './AllocationPanel';
-import { CostProjects } from './CostProjects';
-import { ChartTransactionDetail } from './ChartTransactionDetail';
-import { VisualSelect, CategoryIcons } from './VisualSelect';
+import type { ManagedBook, ManagedUser } from './ManagementPages';
+import { BookSwitcher } from './BookIdentity';
+import { CategoryIcons } from './VisualSelect';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import type { ReportView } from '@/lib/report-view';
 import { usePathname, useRouter } from 'next/navigation';
@@ -71,59 +45,115 @@ import { CaptureCard } from '@/features/home/CaptureCard';
 import homeStyles from '@/features/home/home.module.css';
 import pageStyles from './Workspace.module.css';
 import shellStyles from '@/features/shell/shell.module.css';
-import {
-  ArrowLeft,
-  ArrowLeftRight,
-  PanelLeftClose,
-  PanelLeftOpen,
-  Home,
-  NotebookPen,
-  ChartNoAxesCombined,
-  Wallet,
-  Settings,
-  Plus,
-  CalendarDays,
-  LogOut,
-  Users,
-  ShieldCheck,
-  Trash2,
-  Upload,
-  Sparkles,
-  FolderHeart,
-} from 'lucide-react';
-import { api } from '@/lib/client-api';
+import { ArrowLeft, Plus, Upload, FolderHeart } from 'lucide-react';
+import { api, ApiError } from '@/lib/client-api';
 import { newId } from '@/lib/client-id';
-import { readStatementFile, type StatementInput } from '@/lib/bill-import';
+import type { StatementInput } from '@/lib/bill-import';
 import { lazy, Suspense } from 'react';
-const DataCenter = lazy(() => import('./DataCenter'));
+
 const ReconciliationCenter = lazy(() => import('@/features/reconcile/ReconciliationCenter'));
 import { useWorkspaceSync } from '@/hooks/useWorkspaceSync';
 import { useSavedDraft } from '@/hooks/useSavedDraft';
-import { SchedulesPanel, type Schedule } from './SchedulesPanel';
+import type { Schedule } from './SchedulesPanel';
 
 import { ReportEvidence } from './ReportEvidence';
 import { TransactionList } from './TransactionList';
 import { monthRange, type LedgerReport, type LedgerRow as Row } from '@/lib/ledger-types';
-import { CategoryRules } from './CategoryRules';
-import { CategoryPanel, type Category } from './CategoryPanel';
-import { TemplatesPanel, type Template } from './TemplatesPanel';
-import { AccountsPanel, type Account } from './AccountsPanel';
-import { PeriodPlans } from '@/features/planning/PeriodPlans';
-import { BudgetPanel } from './BudgetPanel';
+import type { Category } from './CategoryPanel';
+import type { Template } from './TemplatesPanel';
+import type { Account } from './AccountsPanel';
 import planStyles from './WorkspacePlans.module.css';
 import entryStyles from './WorkspaceEntry.module.css';
+import { DraftSync } from './DraftSync';
 import { EntrySaveFeedback } from './EntrySaveFeedback';
-import { Bear, Button, Segmented, Sheet, TextArea } from '@/ui';
-import { QuickEntry } from './QuickEntry';
-import { ActivitiesPage } from './ActivitiesPage';
+import { Bear, Button, Segmented, Sheet } from '@/ui';
 import { invalidateActivityOptions, type Activity } from './ActivitySelect';
-import settingsStyles from './ManagementPages.module.css';
 import detailStyles from './LedgerEntryDetail.module.css';
 import { appendDraftBatch } from '@/lib/draft-batch';
 import { askAssistant } from '@/lib/assistant-client';
-import { DraftCenter } from './DraftCenter';
-import { DraftReview, type Draft as Entry } from './DraftReview';
+import type { Draft as Entry } from './DraftReview';
 import { amountToCents } from '@/server/model';
+import dynamic from 'next/dynamic';
+import { LoadingRows, ReadFailure } from '@/ui/LoadState';
+function panelLoading({ error, retry }: { error?: Error | null; retry?: () => void }) {
+  return error && retry ? <ReadFailure retry={retry} /> : <LoadingRows />;
+}
+const BookSettings = dynamic(() => import('./BookSettings'), { loading: panelLoading });
+const SpendingAnalysis = dynamic(() => import('./SpendingAnalysis').then(m => m.SpendingAnalysis), {
+  loading: panelLoading,
+});
+const ProductPrices = dynamic(() => import('./ProductPrices').then(m => m.ProductPrices), {
+  loading: panelLoading,
+});
+const FinanceChat = dynamic(() => import('./FinanceChat').then(m => m.FinanceChat), {
+  loading: panelLoading,
+});
+const FamiliesPage = dynamic(() => import('./FamiliesPage').then(m => m.FamiliesPage), {
+  loading: panelLoading,
+});
+const HelpPage = dynamic(() => import('./HelpPage').then(m => m.HelpPage), { loading: panelLoading });
+const AccountsPanel = dynamic(() => import('./AccountsPanel').then(m => m.AccountsPanel), {
+  loading: panelLoading,
+});
+const ActivitiesPage = dynamic(() => import('./ActivitiesPage').then(m => m.ActivitiesPage), {
+  loading: panelLoading,
+});
+const BudgetPanel = dynamic(() => import('./BudgetPanel').then(m => m.BudgetPanel), {
+  loading: panelLoading,
+});
+const PeriodPlans = dynamic(() => import('@/features/planning/PeriodPlans').then(m => m.PeriodPlans), {
+  loading: panelLoading,
+});
+const SchedulesPanel = dynamic(() => import('./SchedulesPanel').then(m => m.SchedulesPanel), {
+  loading: panelLoading,
+});
+const InstallmentsPanel = dynamic(() => import('./InstallmentsPanel').then(m => m.InstallmentsPanel), {
+  loading: panelLoading,
+});
+const AllocationPanel = dynamic(() => import('./AllocationPanel').then(m => m.AllocationPanel), {
+  loading: panelLoading,
+});
+const CostProjects = dynamic(() => import('./CostProjects').then(m => m.CostProjects), {
+  loading: panelLoading,
+});
+const QuickEntry = dynamic(() => import('./QuickEntry').then(m => m.QuickEntry), { loading: panelLoading });
+const DraftReview = dynamic(() => import('./DraftReview').then(m => m.DraftReview), {
+  loading: panelLoading,
+});
+const TemplatesPanel = dynamic(() => import('./TemplatesPanel').then(m => m.TemplatesPanel), {
+  loading: panelLoading,
+});
+const FamilyFinanceEntry = dynamic(() => import('./FamilyFinanceEntry').then(m => m.FamilyFinanceEntry), {
+  loading: panelLoading,
+});
+const DraftCenter = dynamic(() => import('./DraftCenter').then(m => m.DraftCenter), {
+  loading: panelLoading,
+});
+const EntryCapture = dynamic(() => import('./EntryCapture').then(m => m.EntryCapture), {
+  loading: panelLoading,
+});
+const LedgerEntryDetail = dynamic(() => import('./LedgerEntryDetail').then(m => m.LedgerEntryDetail), {
+  loading: panelLoading,
+});
+const ChartTransactionDetail = dynamic(
+  () => import('./ChartTransactionDetail').then(m => m.ChartTransactionDetail),
+  { loading: panelLoading },
+);
+const FamilyMovementDetails = dynamic(
+  () => import('./FamilyMovementDetails').then(m => m.FamilyMovementDetails),
+  { loading: panelLoading },
+);
+const Discussion = dynamic(() => import('./Discussion').then(m => m.Discussion), { loading: panelLoading });
+const ProfilePage = dynamic(() => import('./ManagementPages').then(m => m.ProfilePage), {
+  loading: panelLoading,
+});
+const BooksPage = dynamic(() => import('./ManagementPages').then(m => m.BooksPage), {
+  loading: panelLoading,
+});
+const UsersPage = dynamic(() => import('./ManagementPages').then(m => m.UsersPage), {
+  loading: panelLoading,
+});
+
 type User = ManagedUser;
 type Book = ManagedBook;
 
@@ -155,6 +185,8 @@ export default function Workspace({ children }: { children?: ReactNode }) {
         sections.find(s => s.key === key)?.label ??
         { entry: '记一笔', profile: '个人资料与画像', help: '使用说明' }[key as string] ??
         '');
+  const [startup, showStartupError] = useState(''),
+    [readFailure, showReadError] = useState('');
   const [user, setUser] = useState<User | null>(null),
     [loading, setLoading] = useState(true),
     [busy, setBusy] = useState(false),
@@ -286,16 +318,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     return () => window.removeEventListener('open-cost-project', open);
   }, []);
 
-  const emptyModelConfig = {
-    baseUrl: 'https://dashscope.aliyuncs.com/compatible-mode/v1',
-    model: '',
-    visionModel: '',
-    key: '',
-    hasKey: false,
-    thinkingEnabled: false,
-  };
-  const [config, setConfig] = useState<ModelConfig>(emptyModelConfig),
-    [assistantConfig, setAssistantConfig] = useState<ModelConfig>(emptyModelConfig);
   const [scheduleItems, setScheduleItems] = useState<Schedule[]>([]);
   const [categoryItems, setCategoryItems] = useState<Category[]>([]),
     [templateItems, setTemplateItems] = useState<Template[]>([]);
@@ -314,7 +336,10 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     const key = bookId + '|' + month;
     if (activeView.current !== key) return;
     const sequence = ++latestRefresh.current;
-    if (blocking) setDataLoading(true);
+    if (blocking) {
+      setDataLoading(true);
+      showReadError('');
+    }
     try {
       const [a, t, b, c, templates, schedules, activityList] = await Promise.all([
         api(`books/${bookId}/accounts`),
@@ -331,6 +356,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
         api('activities'),
       ]);
       if (activeView.current !== key || sequence !== latestRefresh.current) return;
+      showReadError('');
       setAccounts(a);
       setMonthlyReport(t);
       setRevision(n => n + 1);
@@ -339,15 +365,19 @@ export default function Workspace({ children }: { children?: ReactNode }) {
       setTemplateItems(templates);
       setScheduleItems(schedules);
       setActivities(activityList);
+    } catch (e) {
+      if (activeView.current !== key || sequence !== latestRefresh.current) return;
+      if (blocking) showReadError((e as Error).message);
+      else throw e;
     } finally {
       if (activeView.current === key && sequence === latestRefresh.current) setDataLoading(false);
     }
   }
   async function init() {
     const u = await api('me');
+    const b = await api('books');
     setUser(u);
     setTheme(validTheme(u.theme));
-    const b = await api('books');
     setBooks(b);
     setBook(old => (b.some((x: Book) => x.id === old) ? old : b[0]?.id || ''));
   }
@@ -369,11 +399,17 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     },
     { intake, images: photos, manual },
   );
-  useEffect(() => {
+  function start() {
+    setLoading(true);
+    showStartupError('');
     init()
-      .catch(() => setUser(null))
+      .catch(e => {
+        if (e instanceof ApiError && e.status === 401) setUser(null);
+        else showStartupError(e.message);
+      })
       .finally(() => setLoading(false));
-  }, []);
+  }
+  useEffect(start, []);
   useEffect(() => {
     if (page === 'entry' && !editing && manual.ready) setEntryActivityId(manual.value.activityId || '');
   }, [page, editing, manual.ready, manual.value.activityId]);
@@ -512,15 +548,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     setNotice('');
     setMenuOpen(false);
   }, [page]);
-  useEffect(() => {
-    if (page !== 'settings' || !user?.admin) return;
-    Promise.all([api('ai-settings'), api('assistant-ai-settings')])
-      .then(([recognition, assistant]) => {
-        setConfig(old => ({ ...old, ...recognition, key: '' }));
-        setAssistantConfig(old => ({ ...old, ...assistant, key: '' }));
-      })
-      .catch(e => setError(e.message));
-  }, [page, user?.admin]);
   function recordToActivity(id: string) {
     const writable =
       books.find(b => b.id === book && b.role !== 'viewer') || books.find(b => b.role !== 'viewer');
@@ -586,6 +613,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   }
   async function importCSV(file?: File) {
     if (!file) return;
+    const { readStatementFile } = await import('@/lib/bill-import');
     const data = await readStatementFile(file, availableAccounts, newId);
     if (activeBook.current !== book) return;
     setStatement({ book, data });
@@ -642,6 +670,12 @@ export default function Workspace({ children }: { children?: ReactNode }) {
       <main className="login">
         <Bear size={100} />
         <p>{tr('正在打开账本…')}</p>
+      </main>
+    );
+  if (startup)
+    return (
+      <main className="login">
+        <ReadFailure error={startup} retry={start} />
       </main>
     );
   if (!user)
@@ -729,9 +763,45 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     ) : (
       <div className="empty">
         <Bear pose="quiet" size={100} />
-        <p>{tr('所选日期内还没有记录。')}</p>
+        <p>{tr('本月还没有记录')}</p>
+        {canWrite && <Button onClick={() => switchPage('entry')}>{tr('记一笔')}</Button>}
       </div>
     );
+  function templatesFor(confirm: (title: string, detail: string) => Promise<boolean>) {
+    return (
+      <TemplatesPanel
+        items={templateItems}
+        current={manual.value}
+        accounts={availableAccounts}
+        onSave={async (value, method) => {
+          await api('books/' + book + '/templates', method, value);
+          await refresh();
+        }}
+        onDelete={async id => {
+          if (
+            !(await confirm(
+              tr('删除常用'),
+              templateItems.find(item => item.id === id)?.name || tr('删除常用'),
+            ))
+          )
+            throw Error('');
+          await api('books/' + book + '/templates', 'DELETE', { id });
+          await refresh();
+        }}
+        onUse={async value => {
+          setEntryMode('manual');
+          manual.setValue({ ...value, id: newId(), date: today() });
+          await manual.flush();
+          await manual.reload();
+          if (page !== 'entry') router.push(pathForPage('entry'));
+          else
+            requestAnimationFrame(() =>
+              document.getElementById('entry-editor')?.scrollIntoView({ block: 'start' }),
+            );
+        }}
+      />
+    );
+  }
   const chat =
     page === 'chat' || sideChat ? (
       <FinanceChat
@@ -1148,6 +1218,8 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                       </Button>
                     </form>
                   </section>
+                ) : readFailure ? (
+                  <ReadFailure error={readFailure} retry={() => void refresh(book, true)} />
                 ) : dataLoading ? (
                   <section aria-busy="true" role="status" className={homeStyles.loading}>
                     <span>{tr('正在读取账本…')}</span>
@@ -1355,7 +1427,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                       <EntryArchive key={book} book={book} onOpen={id => void loadRecord(book, id)} />
                     )}
                     {page === 'reconcile' && (
-                      <Suspense fallback={<p role="status">{tr('读取中…')}</p>}>
+                      <Suspense fallback={<LoadingRows />}>
                         <ReconciliationCenter
                           key={book}
                           book={book}
@@ -1458,75 +1530,13 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                   { value: 'family', label: tr('家庭往来') },
                                 ]}
                               />
-                              <div
-                                className={entryStyles.status}
-                                role="status"
-                                hidden={entryMode === 'family'}
-                              >
-                                {[intake, photos, manual].some(d => d.error) ? (
-                                  <>
-                                    <span>
-                                      {tr('草稿尚未同步：')}
-                                      {tr([intake, photos, manual].find(d => d.error)?.error)}
-                                    </span>
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={() =>
-                                        Promise.all([intake.flush(), photos.flush(), manual.flush()]).catch(
-                                          e => setError(e.message),
-                                        )
-                                      }
-                                    >
-                                      {tr('重试保存')}
-                                    </Button>
-                                    {[intake, photos, manual].some(d => d.conflict) && (
-                                      <Button
-                                        variant="ghost"
-                                        size="sm"
-                                        onClick={async () => {
-                                          if (
-                                            await confirmEntryAction(
-                                              tr('保留本机草稿？'),
-                                              tr('有冲突的云端草稿将替换为当前输入。'),
-                                            )
-                                          )
-                                            await Promise.all(
-                                              [intake, photos, manual]
-                                                .filter(d => d.conflict)
-                                                .map(d => d.overwrite()),
-                                            );
-                                        }}
-                                      >
-                                        {tr('保留本机版本')}
-                                      </Button>
-                                    )}
-                                    <Button
-                                      variant="ghost"
-                                      size="sm"
-                                      onClick={async () => {
-                                        if (
-                                          await confirmEntryAction(
-                                            tr('读取云端草稿？'),
-                                            tr('未同步的本机输入会被云端草稿替换。'),
-                                          )
-                                        )
-                                          await Promise.all(
-                                            [intake, photos, manual]
-                                              .filter(d => d.error)
-                                              .map(d => d.reload()),
-                                          );
-                                      }}
-                                    >
-                                      {tr('用云端草稿替换当前输入')}
-                                    </Button>
-                                  </>
-                                ) : [intake, photos, manual].some(d => d.saving || d.dirty) ? (
-                                  tr('正在保存草稿…')
-                                ) : (
-                                  tr('草稿已同步')
-                                )}
-                              </div>
+                              {entryMode !== 'family' && (
+                                <DraftSync
+                                  drafts={[intake, photos, manual]}
+                                  setError={setError}
+                                  confirmEntryAction={confirmEntryAction}
+                                />
+                              )}
                               <section
                                 id="entry-editor"
                                 className={entryMode === 'family' ? undefined : entryStyles.editor}
@@ -1558,190 +1568,28 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                     </Button>
                                   </div>
                                 ) : entryMode === 'ai' ? (
-                                  drafts.length > 0 && !intakeOpen && !aiRunning ? (
-                                    <div className={entryStyles.compactBar}>
-                                      <div className={entryStyles.compactSummary}>
-                                        <Sparkles size={18} />
-                                        <div>
-                                          <strong>{tr('已生成 {0} 笔待核对草稿', [drafts.length])}</strong>
-                                          <small>
-                                            {text.trim()
-                                              ? text.trim().slice(0, 36)
-                                              : images.length
-                                                ? tr('含 {0} 张待识别图片', [images.length])
-                                                : tr('下方列表可逐笔核对或一键入账')}
-                                          </small>
-                                        </div>
-                                      </div>
-                                      <div className={entryStyles.row}>
-                                        <Button
-                                          variant="secondary"
-                                          size="sm"
-                                          onClick={() => setIntakeOpen(true)}
-                                        >
-                                          {tr('继续识别 / 添加图片')}
-                                        </Button>
-                                        <Button
-                                          variant="ghost"
-                                          size="sm"
-                                          onClick={() => router.push(pathForPage('chat'))}
-                                        >
-                                          {tr('智能对话')}
-                                        </Button>
-                                      </div>
-                                    </div>
-                                  ) : (
-                                    <>
-                                      <div className={entryStyles.heading}>
-                                        <h2>
-                                          <Sparkles size={20} />
-                                          {tr('快速账单识别')}
-                                        </h2>
-                                        <div className={entryStyles.row}>
-                                          {drafts.length > 0 && (
-                                            <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              onClick={() => setIntakeOpen(false)}
-                                            >
-                                              {tr('收起识别区')}
-                                            </Button>
-                                          )}
-                                          <Button
-                                            variant="ghost"
-                                            size="sm"
-                                            onClick={() => router.push(pathForPage('chat'))}
-                                          >
-                                            {tr('打开智能对话 →')}
-                                          </Button>
-                                        </div>
-                                      </div>
-                                      <div className={entryStyles.capture}>
-                                        <TextArea
-                                          rows={2}
-                                          onPaste={e => {
-                                            if (e.clipboardData.files.length) {
-                                              e.preventDefault();
-                                              const files = e.clipboardData.files;
-                                              void run(() => loadImages(files));
-                                            }
-                                          }}
-                                          aria-label={tr('用一句话记账')}
-                                          onKeyDown={e => {
-                                            if (
-                                              e.key === 'Enter' &&
-                                              !e.shiftKey &&
-                                              !e.nativeEvent.isComposing
-                                            ) {
-                                              e.preventDefault();
-                                              if (!busy && (text.trim() || images.length))
-                                                void run(requestAI);
-                                            }
-                                          }}
-                                          value={text}
-                                          onChange={e => setText(e.target.value)}
-                                          placeholder={tr(
-                                            '例如：今天用微信在盒马买菜86.5元，支付宝买咖啡18元',
-                                          )}
-                                        />
-                                        <div className={entryStyles.row}>
-                                          <label className={entryStyles.upload}>
-                                            <Upload size={18} />
-                                            {tr('添加订单 / 流水图片')}
-                                            <input
-                                              type="file"
-                                              multiple
-                                              accept="image/png,image/jpeg,image/webp"
-                                              disabled={busy}
-                                              onChange={e => {
-                                                const files = e.target.files;
-                                                run(() => loadImages(files));
-                                                e.target.value = '';
-                                              }}
-                                            />
-                                          </label>
-                                          {canWrite && (
-                                            <Button
-                                              variant="secondary"
-                                              onClick={() => setEntryMode('import')}
-                                            >
-                                              {tr('微信／支付宝账单')}
-                                            </Button>
-                                          )}
-                                        </div>
-                                      </div>
-                                      <div className={entryStyles.row}>
-                                        <VoiceEntry
-                                          disabled={busy}
-                                          onText={v => setText([text, v].filter(Boolean).join('\n'))}
-                                        />
-                                        <small>{tr('自动分批识别 · 支持长截图')}</small>
-                                      </div>
-                                      <div className={entryStyles.images}>
-                                        {images.map((img, i) => (
-                                          <figure key={i}>
-                                            <img src={img.data} alt={tr('待识别图片{0}', [i + 1])} />
-                                            <figcaption>
-                                              {tr('图片')}
-                                              {i + 1} · {img.name}
-                                            </figcaption>
-                                            <Button
-                                              variant="ghost"
-                                              size="sm"
-                                              disabled={busy}
-                                              onClick={() => setImages(a => a.filter((_, j) => i !== j))}
-                                            >
-                                              {tr('移除')}
-                                            </Button>
-                                          </figure>
-                                        ))}
-                                      </div>
-                                      <div className={entryStyles.row}>
-                                        <label className={entryStyles.check}>
-                                          <input
-                                            type="checkbox"
-                                            checked={history}
-                                            onChange={e => setHistory(e.target.checked)}
-                                          />
-                                          {tr('使用我的记账偏好')}
-                                        </label>
-                                        {history && (
-                                          <ProfileLocation
-                                            value={profileContext}
-                                            onChange={setProfileContext}
-                                            disabled={busy}
-                                          />
-                                        )}
-                                      </div>
-                                      {aiRunning && (
-                                        <div className={entryStyles.progress} role="status">
-                                          <div className={entryStyles.row}>
-                                            <Sparkles size={18} />
-                                            <strong>{tr('正在处理')}</strong>
-                                            <span className={entryStyles.muted}>
-                                              {aiCharacters
-                                                ? tr('已接收 {0} 字符', [aiCharacters])
-                                                : tr('等待模型响应')}
-                                            </span>
-                                          </div>
-                                          <p>{tr(aiProgress)}</p>
-                                          <Button
-                                            variant="secondary"
-                                            onClick={() => aiAbort.current?.abort()}
-                                          >
-                                            {tr('转到后台继续')}
-                                          </Button>
-                                        </div>
-                                      )}
-                                      <Button
-                                        variant="primary"
-                                        disabled={busy || (!text && !images.length)}
-                                        onClick={() => run(requestAI)}
-                                      >
-                                        {aiRunning ? tr('正在生成…') : tr('识别并生成草稿')}
-                                      </Button>
-                                    </>
-                                  )
+                                  <EntryCapture
+                                    count={drafts.length}
+                                    text={text}
+                                    images={images}
+                                    history={history}
+                                    intakeOpen={intakeOpen}
+                                    setIntakeOpen={setIntakeOpen}
+                                    busy={busy}
+                                    aiRunning={aiRunning}
+                                    aiCharacters={aiCharacters}
+                                    aiProgress={aiProgress}
+                                    profileContext={profileContext}
+                                    setProfileContext={setProfileContext}
+                                    setText={setText}
+                                    setImages={setImages}
+                                    setHistory={setHistory}
+                                    loadImages={files => run(() => loadImages(files))}
+                                    requestAI={() => run(requestAI)}
+                                    onImport={() => setEntryMode('import')}
+                                    onChat={() => router.push(pathForPage('chat'))}
+                                    onBackground={() => aiAbort.current?.abort()}
+                                  />
                                 ) : entryMode === 'manual' ? (
                                   <>
                                     <QuickEntry
@@ -1898,39 +1746,8 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                 !drafts.length &&
                                 !editing &&
                                 canWrite &&
-                                manual.ready && (
-                                  <TemplatesPanel
-                                    items={templateItems}
-                                    current={manual.value}
-                                    accounts={availableAccounts}
-                                    onSave={async (value, method) => {
-                                      await api('books/' + book + '/templates', method, value);
-                                      await refresh();
-                                    }}
-                                    onDelete={async id => {
-                                      if (
-                                        !(await confirmEntryAction(
-                                          tr('删除常用'),
-                                          templateItems.find(item => item.id === id)?.name || tr('删除常用'),
-                                        ))
-                                      )
-                                        throw new Error('');
-                                      await api('books/' + book + '/templates', 'DELETE', { id });
-                                      await refresh();
-                                    }}
-                                    onUse={async value => {
-                                      setEntryMode('manual');
-                                      manual.setValue({ ...value, id: newId(), date: today() });
-                                      await manual.flush();
-                                      await manual.reload();
-                                      requestAnimationFrame(() =>
-                                        document
-                                          .getElementById('entry-editor')
-                                          ?.scrollIntoView({ block: 'start', behavior: 'smooth' }),
-                                      );
-                                    }}
-                                  />
-                                )}
+                                manual.ready &&
+                                templatesFor(confirmEntryAction)}
                             </>
                           );
                         }}
@@ -1966,37 +1783,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                         )}
                         {planTab === 'templates' &&
                           (canWrite && manual.ready ? (
-                            <EntrySaveFeedback>
-                              {(_, confirm) => (
-                                <TemplatesPanel
-                                  items={templateItems}
-                                  current={manual.value}
-                                  accounts={availableAccounts}
-                                  onSave={async (value, method) => {
-                                    await api('books/' + book + '/templates', method, value);
-                                    await refresh();
-                                  }}
-                                  onDelete={async id => {
-                                    if (
-                                      !(await confirm(
-                                        tr('删除常用'),
-                                        templateItems.find(item => item.id === id)?.name || tr('删除常用'),
-                                      ))
-                                    )
-                                      throw Error('');
-                                    await api('books/' + book + '/templates', 'DELETE', { id });
-                                    await refresh();
-                                  }}
-                                  onUse={async value => {
-                                    setEntryMode('manual');
-                                    manual.setValue({ ...value, id: newId(), date: today() });
-                                    await manual.flush();
-                                    await manual.reload();
-                                    router.push(pathForPage('entry'));
-                                  }}
-                                />
-                              )}
-                            </EntrySaveFeedback>
+                            <EntrySaveFeedback>{(_, confirm) => templatesFor(confirm)}</EntrySaveFeedback>
                           ) : (
                             <p>{canWrite ? tr('正在读取…') : tr('只读账本')}</p>
                           ))}
@@ -2088,95 +1875,15 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                     )}
                     {page === 'chat' && chat}
                     {page === 'settings' && (
-                      <section className={settingsStyles.settingsSections}>
-                        <SectionTabs
-                          label={tr('账本设置')}
-                          value={settingsTab}
-                          onChange={setSettingsTab}
-                          items={[
-                            {
-                              key: 'categories',
-                              label: tr('分类管理'),
-                              content: (
-                                <CategoryPanel
-                                  items={categoryItems}
-                                  canWrite
-                                  onSave={async value => {
-                                    await api('books/' + book + '/categories', 'PUT', value);
-                                    await refresh();
-                                    setNotice(
-                                      '个人分类已更新，并应用到你的所有账本；如有未同步草稿，请重新读取云端版本。',
-                                    );
-                                  }}
-                                />
-                              ),
-                            },
-                            {
-                              key: 'rules',
-                              label: tr('分类规则'),
-                              content:
-                                settingsTab === 'rules' ? (
-                                  <CategoryRules
-                                    categories={categoryItems.filter(c => !c.archived).map(c => c.name)}
-                                  />
-                                ) : null,
-                            },
-                            {
-                              key: 'data',
-                              label: tr('数据与隐私'),
-                              content:
-                                settingsTab === 'data' ? (
-                                  <Suspense fallback={<p role="status">{tr('读取中…')}</p>}>
-                                    <DataCenter />
-                                  </Suspense>
-                                ) : null,
-                            },
-                            ...(user.admin
-                              ? [
-                                  {
-                                    key: 'models',
-                                    label: tr('AI 配置'),
-                                    content: (
-                                      <div className={settingsStyles.settingsGrid}>
-                                        <ModelSettingsPanel
-                                          scope="recognition"
-                                          config={config}
-                                          onSave={async value => {
-                                            await api('ai-settings', 'PUT', value);
-                                            setConfig({ ...value, key: '', hasKey: true });
-                                            setNotice('账单识别模型配置已保存');
-                                          }}
-                                          onTest={async () => {
-                                            await api('ai-settings', 'POST', { background: true });
-                                            setNotice('账单识别模型连接测试已提交，请在后台任务查看结果');
-                                          }}
-                                        />
-                                        <ModelSettingsPanel
-                                          scope="assistant"
-                                          config={assistantConfig}
-                                          onSave={async value => {
-                                            await api('assistant-ai-settings', 'PUT', value);
-                                            setAssistantConfig({ ...value, key: '', hasKey: true });
-                                            setNotice('AI 助手模型配置已保存');
-                                          }}
-                                          onTest={async () => {
-                                            await api('assistant-ai-settings', 'POST', { background: true });
-                                            setNotice('AI 助手模型连接测试已提交，请在后台任务查看结果');
-                                          }}
-                                        />
-                                      </div>
-                                    ),
-                                  },
-                                  {
-                                    key: 'queue',
-                                    label: tr('任务队列'),
-                                    content: <QueueSettings />,
-                                  },
-                                ]
-                              : []),
-                          ]}
-                        />
-                      </section>
+                      <BookSettings
+                        book={book}
+                        admin={!!user.admin}
+                        categories={categoryItems}
+                        value={settingsTab}
+                        onChange={setSettingsTab}
+                        refresh={refresh}
+                        notify={setNotice}
+                      />
                     )}
                   </>
                 )}

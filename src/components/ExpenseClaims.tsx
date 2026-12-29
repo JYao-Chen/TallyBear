@@ -8,7 +8,7 @@ import { LedgerEntryContent } from './LedgerEntryDetail';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { useEntryDetail } from './EntryDetailContext';
 import { Inbox } from 'lucide-react';
-import { Avatar } from './ManagementPages';
+import { Avatar } from './BookIdentity';
 import { VisualSelect } from './VisualSelect';
 import { ClaimRecipientSelect } from './ClaimRecipientSelect';
 import { Discussion } from './Discussion';

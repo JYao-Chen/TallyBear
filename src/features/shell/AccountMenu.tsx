@@ -3,11 +3,12 @@ import Link from 'next/link';
 import { useMask } from '@/components/ThemeProvider';
 import { useState } from 'react';
 import { Monitor } from 'lucide-react';
+import { InstallApp, useInstaller } from './InstallApp';
 import { SessionDevices } from './SessionDevices';
 import { LogOut, Moon, Sun } from 'lucide-react';
 import { useI18n } from '@/components/LanguageProvider';
 import { useTheme } from '@/components/ThemeProvider';
-import { Avatar } from '@/components/ManagementPages';
+import { Avatar } from '@/components/BookIdentity';
 import { themes } from '@/lib/themes';
 import { pathForPage, type PageKey } from '@/lib/routes';
 import { Sheet } from '@/ui';
@@ -26,6 +27,7 @@ type Props = {
 export function AccountMenu({ open, onClose, user, busy, onLogout }: Props) {
   const { t } = useI18n();
   const [devices, showDevices] = useState(false);
+  const installer = useInstaller();
   const mask = useMask();
   const { theme, dark, setDark } = useTheme();
   const item = (key: PageKey, label: string) => {
@@ -63,6 +65,7 @@ export function AccountMenu({ open, onClose, user, busy, onLogout }: Props) {
           {t('登录设备')}
         </button>
         {devices && <SessionDevices onClose={() => showDevices(false)} />}
+        <InstallApp installer={installer} />
         {item('settings', '账本设置')}
         {item('books', '账本管理')}
         {user.admin && item('users', '用户管理')}

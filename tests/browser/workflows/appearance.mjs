@@ -46,7 +46,19 @@ export async function run({ page, context, go, shot, lang, origin }) {
   await page.keyboard.press('Escape');
   await go('/me');
   await theme.click();
-  await click('极简清爽', 'Minimal');
+  async function switchTheme(a, b) {
+    const saved = page.waitForResponse(
+      response => new URL(response.url()).pathname === '/api/me' && response.request().method() === 'PATCH',
+    );
+    await click(a, b);
+    assert.equal((await saved).status(), 200);
+    await page.waitForFunction(
+      () =>
+        document.querySelector('[role=tab][aria-selected="true"]') &&
+        document.querySelectorAll('[aria-pressed=true]:disabled').length === 0,
+    );
+  }
+  await switchTheme('极简清爽', 'Minimal');
   await page.locator('html[data-theme="minimal"]').waitFor();
   await page.waitForLoadState('networkidle', { timeout: 7000 }).catch(() => {});
   await context.addCookies([{ name: 'tally_mode', value: 'dark', url: origin }]);
@@ -56,11 +68,12 @@ export async function run({ page, context, go, shot, lang, origin }) {
   await shot('minimal-dark');
   await go('/me');
   await theme.click();
-  await click('小熊陪伴', 'Bear companion');
+  await switchTheme('小熊陪伴', 'Bear companion');
   await page.locator('html[data-theme="bear"]').waitFor();
   await ctl('checkbox', '使用静态角色', 'Use still characters').uncheck();
   await ctl('checkbox', '减少动态效果', 'Reduce motion').uncheck();
   await page.locator('html[data-motion="auto"]').waitFor();
+  await page.waitForFunction(() => /(?:^|; )tally_display=d(?:;|$)/.test(document.cookie));
   await go('/');
   await page.locator('[data-scene="greeting"] img[src$=".gif"]').waitFor();
   await page.emulateMedia({ reducedMotion: 'reduce' });

@@ -1,9 +1,13 @@
 'use client';
+import { api } from '@/lib/client-api';
 import { useMask } from './ThemeProvider';
 import { Button, Card, CheckboxRow, Field, Input, ListRow, Segmented, Sheet, TextArea } from '@/ui';
 import styles from './ManagementPages.module.css';
 import { useConfirmation } from '@/ui/useConfirmation';
-import { PersonalProfile } from './PersonalProfile';
+import { Avatar } from './BookIdentity';
+import { lazy, Suspense, useEffect, useState } from 'react';
+import { LoadingRows } from '@/ui/LoadState';
+const PersonalProfile = lazy(async () => ({ default: (await import('./PersonalProfile')).PersonalProfile }));
 import { PagedList } from './PagedList';
 
 import { useI18n } from './LanguageProvider';
@@ -12,17 +16,8 @@ import { FormSelect } from './FormSelect';
 import { compressAvatar } from '@/lib/avatar-image';
 import { useTheme } from './ThemeProvider';
 import { themes, type Theme } from '@/lib/themes';
-import { useEffect, useState } from 'react';
-import {
-  ChevronDown,
-  ChevronRight,
-  LockKeyhole,
-  Check,
-  Settings2,
-  MessagesSquare,
-  ScanLine,
-  UserRound,
-} from 'lucide-react';
+
+import { ChevronRight, LockKeyhole, MessagesSquare, ScanLine } from 'lucide-react';
 import { SymbolIcon, StickerPicker } from './VisualSelect';
 export type ManagedUser = {
   id: string;
@@ -42,108 +37,6 @@ export type ManagedBook = {
   role: string;
   family_name?: string | null;
 };
-async function api(path: string, method = 'GET', body?: unknown) {
-  const r = await fetch('/api/' + path, {
-    method,
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error);
-  return d;
-}
-export function Avatar({ value, size = 40 }: { value?: string; size?: number }) {
-  const { t: tr, locale } = useI18n();
-  return (
-    <span className={styles.profileAvatar} style={{ width: size, height: size }}>
-      {value?.startsWith('data:image/') ? (
-        <img src={value} width={size} height={size} alt="" />
-      ) : !value || value === '🧸' ? (
-        <UserRound size={Math.round(size * 0.62)} aria-hidden />
-      ) : (
-        <SymbolIcon icon={value} size={size} fallback="user" />
-      )}
-    </span>
-  );
-}
-export function BookSwitcher({
-  books,
-  current,
-  onSelect,
-  onManage,
-}: {
-  books: ManagedBook[];
-  current: string;
-  onSelect: (id: string) => void;
-  onManage: () => void;
-}) {
-  const { t: tr, locale } = useI18n();
-  const [open, setOpen] = useState(false),
-    [q, setQ] = useState('');
-  const selected = books.find(b => b.id === current);
-  return (
-    <>
-      <Button
-        className={styles.bookSwitchTrigger}
-        aria-label={tr('切换账本')}
-        aria-expanded={open}
-        onClick={() => setOpen(true)}
-      >
-        <SymbolIcon icon={selected?.icon || '📒'} size={32} />
-        <span>
-          <strong>{selected?.name || tr('选择账本')}</strong>
-          <small>{selected?.kind === 'private' ? tr('私人空间') : tr('共享账本')}</small>
-        </span>
-        <ChevronDown size={16} />
-      </Button>
-      {open && (
-        <Sheet open closeLabel={tr('关闭弹窗')} title={tr('切换账本')} onClose={() => setOpen(false)}>
-          <Input
-            className={styles.search}
-            placeholder={tr('搜索账本')}
-            aria-label={tr('搜索账本')}
-            value={q}
-            onChange={e => setQ(e.target.value)}
-          />
-          <div className={styles.bookSwitchList}>
-            {
-              <PagedList items={books.filter(b => b.name.includes(q))} resetKey={q}>
-                {b => (
-                  <ListRow
-                    key={b.id}
-                    selected={b.id === current}
-                    leading={<SymbolIcon icon={b.icon || '📒'} size={40} />}
-                    title={b.name}
-                    meta={
-                      (b.kind === 'private' ? tr('仅自己可见') : tr('已授权成员共享')) +
-                      ' · ' +
-                      (b.role === 'viewer' ? tr('只读') : tr('可记账'))
-                    }
-                    end={b.id === current ? <Check size={18} aria-label={tr('当前账本')} /> : undefined}
-                    onClick={() => {
-                      onSelect(b.id);
-                      setOpen(false);
-                    }}
-                  />
-                )}
-              </PagedList>
-            }
-          </div>
-          <Button
-            variant="ghost"
-            onClick={() => {
-              setOpen(false);
-              onManage();
-            }}
-          >
-            <Settings2 size={18} />
-            {tr('管理所有账本')}
-          </Button>
-        </Sheet>
-      )}
-    </>
-  );
-}
 export function AvatarField({
   value,
   onChange,
@@ -254,11 +147,13 @@ export function ProfilePage({
         />
       </nav>
       {tab === 'memory' && (
-        <PersonalProfile
-          admin={user.admin}
-          initialId={memoryRequest?.id}
-          key={memoryRequest?.key || 'memory'}
-        />
+        <Suspense fallback={<LoadingRows />}>
+          <PersonalProfile
+            admin={user.admin}
+            initialId={memoryRequest?.id}
+            key={memoryRequest?.key || 'memory'}
+          />
+        </Suspense>
       )}{' '}
       {tab === 'theme' && (
         <Card title={tr('外观主题')}>

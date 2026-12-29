@@ -77,6 +77,10 @@ try {
         await run({ page, context, go, shot, db, uid, book: shared.id, w, lang, origin: origin.origin });
         assert.deepEqual(errors, []);
         console.log(f, lang, w, 'passed');
+      } catch (e) {
+        await page.screenshot({ path: resolve(output, lang + '-' + w + '-failure-' + f + '.png') });
+        if (errors.length) console.error(errors.slice(0, 3));
+        throw e;
       } finally {
         await context.close();
       }

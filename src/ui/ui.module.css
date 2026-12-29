@@ -560,3 +560,12 @@ button.listRow[aria-current='true'] .listRowEnd {
 .scene[data-scene='duplicate']>svg+svg{top:auto;left:-7px;bottom:0;fill:var(--surface);}
 .scene[data-scene='greeting']{margin:0;}
 .scene[data-scene='greeting']>svg{top:-1px;right:-3px;fill:var(--highlight);}
+.placeholders {display:grid;gap:8px;padding:8px;min-width:0;width:100%;}
+.placeholders>div {display:grid;grid-template-columns:36px minmax(0,1fr) 20%;align-items:center;gap:14px;min-height:56px;}
+.placeholders i {display:block;height:13px;border-radius:8px;background:var(--line);animation:placeholder 1.45s ease-in-out infinite alternate;}
+.placeholders i:first-child {height:36px;border-radius:50%;}
+.placeholders i:nth-child(2) {width:min(72%,280px);}
+.placeholders>div:nth-child(2n) i:nth-child(2) {width:min(48%,204px);}
+@keyframes placeholder {from{opacity:.4}to{opacity:.8}}
+.retry {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;font-size:var(--text-md);background:var(--surface);border-radius:var(--radius-card);}
+.retry>span{min-width:120px;overflow-wrap:anywhere;flex:1;}

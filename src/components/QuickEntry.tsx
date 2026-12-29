@@ -3,7 +3,7 @@ import { BearScene } from '@/ui/BearScene';
 import styles from './QuickEntry.module.css';
 import { ForeignFields } from '@/features/records/ForeignFields';
 import { convertForeign } from '@/lib/entry-records';
-import { AmountPad } from './AmountPad';
+import { EntryAmount } from './EntryAmount';
 import type { LedgerRow } from '@/lib/ledger-types';
 import { Button, Field, Input, Segmented, FilledBadge } from '@/ui';
 import { EntryInstallmentFields } from './EntryInstallmentFields';
@@ -19,7 +19,7 @@ import { SceneFields } from './SceneFields';
 import { emptyScene, hasScene } from '@/lib/entry-scene';
 import type { ManagedBook } from './ManagementPages';
 import { DateField } from './DateField';
-import { formatMoney, currencySymbol } from '@/lib/deployment';
+import { formatMoney } from '@/lib/deployment';
 import { useI18n } from './LanguageProvider';
 import { TransactionPhotos } from './TransactionPhotos';
 import { VerificationConfirm } from './VerificationConfirm';
@@ -721,50 +721,22 @@ export function QuickEntry({
                 )}
               </p>
             )}
-            <div className={styles.amount}>
-              {kind === 'refund'
-                ? tr('实际退回多少钱？')
-                : kind === 'income'
-                  ? tr('收到多少钱？')
-                  : tr('这一笔多少钱？')}
-              {badge('amount')}
-              {canSimplify && (
-                <Button
-                  variant="ghost"
-                  size="sm"
-                  className={styles.mode}
-                  aria-pressed={simple}
-                  onClick={() => setSimple(!simple)}
-                >
-                  {tr(simple ? '完整填写' : '精简记账')}
-                </Button>
-              )}
-              <div>
-                <span>{currencySymbol()}</span>
-                <Input
-                  aria-label={tr('金额（元）')}
-                  inputMode="decimal"
-                  placeholder={reviewDraft ? tr('请补充金额') : '0.00'}
-                  value={amount}
-                  required
-                  disabled={busy}
-                  onChange={e => {
-                    mark('amount');
-                    setAmount(e.target.value);
-                  }}
-                  autoComplete="off"
-                />
-                <AmountPad
-                  value={amount}
-                  canSubmit={!initial && !reviewDraft && !!account}
-                  disabled={busy || recognizing || photoBusy || !activityLoaded}
-                  onApply={v => {
-                    mark('amount');
-                    setAmount(v);
-                  }}
-                />
-              </div>
-            </div>
+            <EntryAmount
+              kind={kind}
+              badge={badge('amount')}
+              review={!!reviewDraft}
+              canSimplify={canSimplify}
+              simple={simple}
+              setSimple={setSimple}
+              busy={busy}
+              amount={amount}
+              canSubmit={!initial && !reviewDraft && !!account}
+              disabled={busy || recognizing || photoBusy || !activityLoaded}
+              onChange={v => {
+                mark('amount');
+                setAmount(v);
+              }}
+            />
             {!reviewDraft && !initial && !compact && (
               <ForeignFields
                 value={foreign}

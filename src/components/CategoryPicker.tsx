@@ -1,6 +1,7 @@
 'use client';
 import { useMemo, useState } from 'react';
 import { ChevronRight, Search } from 'lucide-react';
+import { PagedList } from './PagedList';
 import { Input, Sheet } from '@/ui';
 import { useI18n } from './LanguageProvider';
 import { SymbolIcon } from './VisualSelect';
@@ -89,7 +90,7 @@ export function CategoryPicker({
               placeholder={t('搜索分类')}
               onChange={e => setQ(e.target.value)}
               onKeyDown={e => {
-                if (e.key === 'Enter' && matches.length) {
+                if (e.key === 'Enter' && !e.nativeEvent.isComposing && matches.length) {
                   e.preventDefault();
                   choose(matches[0].value);
                 }
@@ -97,8 +98,13 @@ export function CategoryPicker({
             />
           </label>
           {matches.length ? (
-            <div className={styles.grid}>
-              {matches.map(o => (
+            <PagedList
+              items={matches}
+              resetKey={query}
+              pageSize={48}
+              container={rows => <div className={styles.grid}>{rows}</div>}
+            >
+              {o => (
                 <button
                   type="button"
                   key={o.value}
@@ -108,8 +114,8 @@ export function CategoryPicker({
                 >
                   {item(o, 36)}
                 </button>
-              ))}
-            </div>
+              )}
+            </PagedList>
           ) : (
             <p className={styles.empty}>{t('没有找到这个分类，可以在“账本设置 · 分类”里新建。')}</p>
           )}

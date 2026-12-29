@@ -1,15 +1,16 @@
 'use client';
-import { Button, Chip, ConfirmDialog, Input, ListRow, Sheet, TextArea } from '@/ui';
+import { Button, ConfirmDialog, Input, Sheet, TextArea } from '@/ui';
 import styles from './FinanceChat.module.css';
 import { chatVisibleText } from '@/lib/chat-visible-text';
 import { ProfileLocation } from './ProfileLocation';
 import type { ProfileContext } from '@/lib/personal-profile';
-import { PagedList } from './PagedList';
 
 import { placeChatCards } from '@/lib/chat-card-placement';
 import type { FollowQuery } from '@/lib/finance-query';
 import { ChatScope } from './ChatScope';
-import { useResource } from '@/hooks/useResource';
+import { ChatLibrary, type Report, type ActionLog } from './ChatLibrary';
+import { newId } from '@/lib/client-id';
+import { api as request } from '@/lib/client-api';
 import { FinanceComposer } from './FinanceComposer';
 import type { ChatAction } from '@/lib/chat-actions';
 import { ChatActionCards } from './ChatActionCards';
@@ -20,7 +21,7 @@ import { updateThinking } from '@/lib/thinking';
 import { useTheme } from './ThemeProvider';
 import { themes } from '@/lib/themes';
 import { useEffect, useRef, useState } from 'react';
-import { Plus, FileText, MessagesSquare, Download, Trash2, Pencil, History, Images } from 'lucide-react';
+import { Plus, FileText, Download, Trash2, Pencil, History, Images } from 'lucide-react';
 import { readEvents } from '@/lib/events';
 import { FinanceNarrative } from './FinanceNarrative';
 import type { AgentArtifact } from '@/server/finance-agent';
@@ -35,38 +36,13 @@ type Turn = {
   model: string;
   created_at?: string;
 };
-type ActionLog = {
-  id: string;
-  title: string;
-  created_at: string;
-  status: 'success' | 'failed' | 'undone';
-  canUndo: boolean;
-};
-async function actionRecords(query: string): Promise<ActionLog[]> {
-  const response = await fetch('/api/assistant-actions?' + query);
-  const value = await response.json();
-  if (!response.ok) throw new Error(value.error);
-  return value;
-}
-type Report = {
-  id: string;
-  title: string;
-  content: string;
-  artifacts: AgentArtifact;
-  model: string;
-  version: number;
-  created_at: string;
-};
-async function api(book: string, body?: unknown, id?: string) {
-  const r = await fetch(`/api/books/${book}/chat${id ? '?id=' + id : ''}`, {
-    method: body ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error);
-  return d;
-}
+const actionRecords = (query: string) => request<ActionLog[]>('assistant-actions?' + query);
+const api = (book: string, body?: unknown, id?: string) =>
+  request(
+    'books/' + book + '/chat' + (id ? '?id=' + encodeURIComponent(id) : ''),
+    body ? 'POST' : 'GET',
+    body,
+  );
 function QueryScope({ books }: { books: AgentArtifact['analysisBooks'] }) {
   const { t: tr } = useI18n();
   const names = books
@@ -78,13 +54,6 @@ function QueryScope({ books }: { books: AgentArtifact['analysisBooks'] }) {
       {tr('查询范围')}：{names}
     </small>
   ) : null;
-}
-function requestUUID() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 15) | 64;
-  b[8] = (b[8] & 63) | 128;
-  const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 function toolScope(args: unknown) {
   const a = (args || {}) as Record<string, unknown>;
@@ -163,7 +132,6 @@ export function FinanceChat({
   const [includePrior, allowPrior] = useState(true);
   const [hit, highlight] = useState<string>(),
     [windowSize, showMore] = useState(20);
-  const [libraryQuery, searchLibrary] = useState('');
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [replyAction, setReplyAction] = useState<ChatAction | null>(null);
   const [history, setHistory] = useState<ActionLog[]>([]);
@@ -417,7 +385,7 @@ export function FinanceChat({
     let current = id,
       persisted = false,
       done = false;
-    const requestId = requestUUID(),
+    const requestId = newId(),
       question = prompt || tr('请识别附图账单'),
       outgoingImages = images.map(i => i.data);
     activeTask.current = requestId;
@@ -578,150 +546,17 @@ export function FinanceChat({
   }
   const cardsByTurn = placeChatCards(turns),
     latestTurn = turns.at(-1);
-  const searchTerm = libraryQuery.trim().toLowerCase();
-  const lookup = useResource<{ matches: { id: string; turn: string }[] }>(
-    tab === 'chat' && searchTerm ? 'books/' + book + '/chat?search=' + encodeURIComponent(searchTerm) : null,
-    list,
-    200,
-  );
-  const matchIds = new Map(lookup.data?.matches.map(m => [m.id, m.turn]));
-  const matches = (tab === 'chat' ? list : reports).filter(
-    item =>
-      (tab === 'chat' && matchIds.has(item.id)) ||
-      item.title.toLowerCase().includes(searchTerm) ||
-      ('content' in item &&
-        typeof item.content === 'string' &&
-        item.content.toLowerCase().includes(searchTerm)),
-  );
-  const library = (
-    <div className={styles.financeLibrary}>
-      <div className={styles.panelTitle}>
-        <h2>{tr(themes[theme].assistant)}</h2>
-        <Button
-          variant="ghost"
-          title={tr('新对话')}
-          aria-label={tr('新对话')}
-          disabled={busy}
-          onClick={() => {
-            setId('');
-            setTurns([]);
-            attach(undefined);
-            highlight(undefined);
-            showMore(20);
-            setReplyAction(null);
-            setReport(null);
-            setTab('chat');
-            setLibraryOpen(false);
-          }}
-        >
-          <Plus size={20} />
-        </Button>
-      </div>
-      <div className={styles.tabs}>
-        <Button
-          size="sm"
-          aria-pressed={tab === 'chat'}
-          disabled={busy}
-          onClick={() => {
-            setTab('chat');
-            setReport(null);
-          }}
-        >
-          <MessagesSquare size={16} />
-          {tr('对话')}
-        </Button>
-        <Button size="sm" aria-pressed={tab === 'reports'} disabled={busy} onClick={() => setTab('reports')}>
-          <FileText size={16} />
-          {tr('报告')}
-        </Button>
-        <Button size="sm" aria-pressed={tab === 'actions'} onClick={() => setTab('actions')}>
-          {tr('助手操作记录')}
-        </Button>
-      </div>
-      {tab !== 'actions' && (
-        <Input
-          type="search"
-          placeholder={tr('搜索对话或报告')}
-          aria-label={tr('搜索对话或报告')}
-          maxLength={200}
-          value={libraryQuery}
-          onChange={e => searchLibrary(e.target.value)}
-        />
-      )}
-      {lookup.error && <Button onClick={lookup.retry}>{tr('读取失败，点击重试')}</Button>}
-      {tab !== 'actions' && !matches.length && !lookup.pending && !lookup.error && searchTerm && (
-        <p>{tr('没有匹配结果')}</p>
-      )}
-      <div className={styles.financeHistory}>
-        {tab === 'actions' ? (
-          history.length ? (
-            history.map(row => (
-              <ListRow
-                key={row.id}
-                title={tr(row.title)}
-                meta={new Date(row.created_at).toLocaleString(getLocale())}
-                leading={
-                  <Chip>
-                    {tr(row.status === 'undone' ? '已撤销' : row.status === 'failed' ? '失败' : '已执行')}
-                  </Chip>
-                }
-                end={
-                  row.canUndo ? (
-                    <Button size="sm" disabled={undoBusy} onClick={() => setUndoId(row.id)}>
-                      {tr('撤销')}
-                    </Button>
-                  ) : (
-                    row.status !== 'undone' && tr('不可撤销')
-                  )
-                }
-              />
-            ))
-          ) : (
-            <p>{tr('暂无操作记录')}</p>
-          )
-        ) : (
-          <PagedList<(typeof list)[number] | Report> items={matches} resetKey={tab + searchTerm}>
-            {item => (
-              <div className={styles.financeHistoryRow} key={item.id}>
-                <Button
-                  aria-pressed={tab === 'chat' ? item.id === id : item.id === report?.id}
-                  disabled={busy}
-                  onClick={() => {
-                    if (tab === 'chat') load(item.id, matchIds.get(item.id));
-                    else setReport(item as Report);
-                    setLibraryOpen(false);
-                  }}
-                >
-                  <strong>{item.title}</strong>
-                  <small>
-                    {new Date('updated_at' in item ? item.updated_at : item.created_at).toLocaleDateString(
-                      getLocale(),
-                    )}
-                  </small>
-                </Button>
-                <Button
-                  className={styles.historyDelete}
-                  disabled={busy}
-                  title={tr(tab === 'chat' ? '删除对话' : '删除报告')}
-                  aria-label={tr('删除') + ' ' + item.title}
-                  onClick={() =>
-                    setDeleteTarget({
-                      kind: tab === 'chat' ? 'chat' : 'report',
-                      id: item.id,
-                      title: item.title,
-                      version: 'version' in item ? item.version : undefined,
-                    })
-                  }
-                >
-                  <Trash2 size={17} />
-                </Button>
-              </div>
-            )}
-          </PagedList>
-        )}
-      </div>
-    </div>
-  );
+  function startConversation() {
+    setId('');
+    setTurns([]);
+    attach(undefined);
+    highlight(undefined);
+    showMore(20);
+    setProfileContext(undefined);
+    setReplyAction(null);
+    setReport(null);
+    setTab('chat');
+  }
   return (
     <section className={styles.financeWorkspace}>
       <ConfirmDialog
@@ -743,7 +578,24 @@ export function FinanceChat({
           title={tr('对话与报告')}
           onClose={() => setLibraryOpen(false)}
         >
-          {library}
+          <ChatLibrary
+            book={book}
+            tab={tab}
+            setTab={setTab}
+            report={report}
+            setReport={setReport}
+            list={list}
+            reports={reports}
+            history={history}
+            busy={busy}
+            undoBusy={undoBusy}
+            setUndoId={setUndoId}
+            id={id}
+            startConversation={startConversation}
+            load={load}
+            setDeleteTarget={setDeleteTarget}
+            setLibraryOpen={setLibraryOpen}
+          />
         </Sheet>
       )}
       <div className={styles.financeMain}>
@@ -766,15 +618,7 @@ export function FinanceChat({
               aria-label={tr('新对话')}
               title={tr('新对话')}
               onClick={() => {
-                setId('');
-                setTurns([]);
-                attach(undefined);
-                highlight(undefined);
-                showMore(20);
-                setProfileContext(undefined);
-                setReplyAction(null);
-                setReport(null);
-                setTab('chat');
+                startConversation();
               }}
             >
               <Plus size={19} />

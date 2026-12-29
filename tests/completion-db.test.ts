@@ -272,6 +272,11 @@ test(
     const url = 'books/' + book + '/report?profile=spending&limit=1&from=2026-12-01&to=2026-12-31';
     for (const scope of ['&basis=cashflow', '&basis=period_expense', '&scope=personal_expense']) {
       const result = await api('GET', url + scope);
+      const compact = await api('GET', url + scope + '&compact=1');
+      assert.equal(compact.groups, undefined);
+      assert.deepEqual(compact.totals, result.totals);
+      assert.deepEqual(compact.rows, result.rows);
+      assert.deepEqual(compact.daily, result.daily);
       assert.equal(result.rows.length, 1);
       assert.deepEqual(
         result.patterns.amounts.map((r: { amount: number }) => r.amount),

@@ -1,4 +1,5 @@
 'use client';
+import { api as request } from '@/lib/client-api';
 import { downloadReport } from '@/lib/download-report';
 import { ActivitySuggestions } from './ActivitySuggestions';
 import { SplitPreview } from './SplitPreview';
@@ -61,17 +62,6 @@ type SearchRow = {
 };
 type Family = { id: string; name: string };
 const activityCategories = ['旅行', '聚会', '节日', '家居装修', '教育', '医疗', '工作', '运动', '其他'];
-async function request(path: string, method = 'GET', body?: unknown) {
-  const response = await fetch('/api/' + path, {
-    method,
-    headers: body ? { 'Content-Type': 'application/json' } : undefined,
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error || '请求失败');
-  return data;
-}
-
 function BreakdownBars({
   title,
   items,
