@@ -42,6 +42,11 @@ export function JobPanel({
     [open, setOpen] = useState(false),
     [selected, setSelected] = useState<Job | null>(null),
     [error, setError] = useState('');
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener('tallybear:show-jobs', show);
+    return () => window.removeEventListener('tallybear:show-jobs', show);
+  }, []);
   async function refresh() {
     setJobs(await request('jobs'));
   }

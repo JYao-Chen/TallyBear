@@ -41,6 +41,7 @@ user /books/:book/allocations GET PUT
 user /books/:book/assistant POST
 user /books/:book/attention GET
 user /books/:book/budgets GET PUT DELETE
+user /books/:book/budget-projection GET
 user /books/:book/categories GET PUT
 user /books/:book/chart-details GET
 user /books/:book/chat GET POST PUT PATCH DELETE
@@ -58,6 +59,7 @@ user /books/:book/reconciliation GET POST
 user /books/:book/recurring GET
 user /books/:book/refund-options GET
 user /books/:book/classify PUT
+user /books/:book/brief GET
 user /books/:book/records GET PUT
 user /books/:book/similar GET
 user /books/:book/report GET

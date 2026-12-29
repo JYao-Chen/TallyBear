@@ -1,6 +1,7 @@
 'use client';
 import s from './BudgetPanel.module.css';
 import { Button, Card, ConfirmDialog, EmptyState, Input, Money, Stat, Sheet } from '@/ui';
+import { BudgetEstimate } from '@/features/planning/BudgetEstimate';
 import { budgetPace, shiftMonth } from '@/lib/period-insights';
 import { PagedList } from './PagedList';
 import { formatMoney } from '@/lib/deployment';
@@ -319,6 +320,9 @@ export function BudgetPanel({
             </small>
           )}
         </div>
+      )}
+      {total > 0 && today.startsWith(month) && (
+        <BudgetEstimate book={book} total={total} revision={revision} />
       )}
       <PagedList container={rows => <div className={s.cards}>{rows}</div>} items={budgets} resetKey={month}>
         {b => {

@@ -127,3 +127,25 @@ export type Goal = z.infer<typeof targetSchema> & {
   archived: boolean;
   members: { id: string; name: string; amount: number }[];
 };
+
+export type BudgetProjection = {
+  posted: number;
+  expected: number;
+  fixed: number;
+  variable: number;
+  through: string;
+  schedules: { date: string; name: string; amount: number }[];
+};
+export function budgetProjection(
+  today: string,
+  posted: number,
+  variableToDate: number,
+  schedules: BudgetProjection['schedules'],
+): BudgetProjection {
+  const through = monthRange(today.slice(0, 7)).to;
+  const elapsed = Number(today.slice(8)),
+    remaining = Number(through.slice(8)) - elapsed;
+  const variable = Math.round((variableToDate * remaining) / elapsed);
+  const fixed = schedules.reduce((n, s) => n + s.amount, 0);
+  return { through, posted, fixed, variable, expected: posted + variable + fixed, schedules };
+}

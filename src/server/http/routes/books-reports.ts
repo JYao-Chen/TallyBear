@@ -29,6 +29,24 @@ async function reportBooks(book: string, requested: string[], user: User) {
 export const routes: Route[] = [
   {
     method: 'GET',
+    pattern: '/books/:book/brief',
+    auth: 'user',
+    handler: async ({ params: { book }, user }) => {
+      return NextResponse.json(
+        (
+          await db.query(
+            `SELECT
+    (SELECT count(*)::int FROM transactions t WHERE t.book_id=$1 AND NOT t.deleted AND kind='refund' AND refund_of IS NULL AND ${claimBookVisibility()}) refunds,
+    (SELECT COALESCE(sum((summary->>'pending')::int),0)::int FROM statement_batches WHERE book_id=$1 AND user_id=$2 AND state='review') pending,
+    (SELECT count(*)::int FROM ai_jobs WHERE book_id=$1 AND user_id=$2 AND kind='assistant' AND status IN ('queued','running')) tasks`,
+            [book, user.id],
+          )
+        ).rows[0],
+      );
+    },
+  },
+  {
+    method: 'GET',
     pattern: '/books/:book/reconciliation',
     auth: 'user',
     handler: async ({ params: { book }, query, user }) =>

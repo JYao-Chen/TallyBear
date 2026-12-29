@@ -20,13 +20,16 @@ function cents(text: string) {
   }
 }
 export function CashForecast({ revision }: { revision: unknown }) {
+  return <ForecastPanel resource={useResource<Forecast>('assets/forecast', revision)} />;
+}
+export function ForecastPanel({ resource }: { resource: ReturnType<typeof useResource<Forecast>> }) {
   const { t } = useI18n();
   const [days, setDays] = useState('30'),
     [open, show] = useState(false);
   const [cut, setCut] = useState(0);
   const [reserve, setReserve] = useState(''),
     [extra, setExtra] = useState('');
-  const { data, error, retry } = useResource<Forecast>('assets/forecast', revision);
+  const { data, error, retry } = resource;
   if (error) return <Button onClick={retry}>{t('资金预测暂不可用，重试')}</Button>;
   if (!data)
     return (

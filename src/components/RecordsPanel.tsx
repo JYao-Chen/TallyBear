@@ -1,5 +1,6 @@
 'use client';
 import type { ReportView } from '@/lib/report-view';
+import { SpendingPatterns } from './SpendingPatterns';
 import { SpendingCalendar } from './SpendingCalendar';
 import { SavedFilters } from './SavedFilters';
 import { PeriodDigest } from './PeriodDigest';
@@ -857,6 +858,20 @@ export function RecordsPanel({
               content:
                 view === 'digest' && report ? (
                   <PeriodDigest book={book} query={query} report={report} onSelect={onSelect} />
+                ) : null,
+            },
+            {
+              key: 'patterns',
+              label: tr('洞察'),
+              content:
+                view === 'patterns' && report ? (
+                  <SpendingPatterns
+                    key={query}
+                    book={book}
+                    query={query}
+                    report={report}
+                    onSelect={onSelect}
+                  />
                 ) : null,
             },
             { key: 'entries', label: tr('明细'), content: list },

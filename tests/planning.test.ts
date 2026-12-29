@@ -65,3 +65,12 @@ test('statement and payment dates wrap years and cap days; existing installments
   });
   assert.equal(creditAmounts(-100, 1000, 1400, 0, 0).billed, 0);
 });
+import { budgetProjection } from '../src/lib/planning';
+test('future budget estimate keeps posted expenses separate from variable and future planned payments', () => {
+  const result = budgetProjection('2028-02-10', 5000, 2000, [
+    { name: 'fixed', amount: 999, date: '2028-02-19' },
+  ]);
+  assert.equal(result.variable, 3800);
+  assert.equal(result.expected, 9799);
+  assert.equal(budgetProjection('2028-02-29', 2345, 2000, []).expected, 2345);
+});

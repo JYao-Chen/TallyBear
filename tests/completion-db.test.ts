@@ -252,3 +252,39 @@ test(
     );
   },
 );
+
+test(
+  'profile aggregates include all pages and retain scope in bucket drill-down',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { book, wallet, api } = await fixture();
+    const entries = [500, 1300, 700].map((amount, index) => ({
+      id: randomUUID(),
+      date: index ? '2026-12-07' : '2026-12-06',
+      amount,
+      kind: 'expense',
+      category: '餐饮',
+      accountId: wallet,
+      occurredAt: index ? '10:25:22' : '',
+      scene: { type: 'dining', diningMode: 'delivery' },
+    }));
+    await api('POST', 'books/' + book + '/transactions', { entries });
+    const url = 'books/' + book + '/report?profile=spending&limit=1&from=2026-12-01&to=2026-12-31';
+    for (const scope of ['&basis=cashflow', '&basis=period_expense', '&scope=personal_expense']) {
+      const result = await api('GET', url + scope);
+      assert.equal(result.rows.length, 1);
+      assert.deepEqual(
+        result.patterns.amounts.map((r: { amount: number }) => r.amount),
+        [500, 700, 1300],
+      );
+      assert.equal(result.daily[1].count, 2);
+      for (const item of result.patterns.buckets) {
+        const d = await api('GET', url + scope + '&bucket=' + item.dimension + '&bucketName=' + item.name);
+        assert.equal(d.totals.expense, item.amount);
+        assert.equal(d.totals.count, item.count);
+      }
+    }
+    const day = await api('GET', url + '&bucket=hour&bucketName=10');
+    assert.equal(day.totals.expense, 2000);
+  },
+);

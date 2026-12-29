@@ -1,3 +1,7 @@
+import { budgetProjection } from '@/lib/planning';
+import { monthRange } from '@/lib/ledger-types';
+import { recurringDates, type ForecastSchedule } from '@/lib/forecast';
+import type { Bucket } from '@/lib/spending-patterns';
 import { z } from 'zod';
 import { db, transaction } from './db';
 import { Failure } from './access';
@@ -245,4 +249,43 @@ export async function changeGoal(user: string, raw: unknown) {
     }
     return { ok: true };
   });
+}
+
+export async function monthlyBudgetProjection(book: string, user: string) {
+  const today = recordingDate(),
+    month = today.slice(0, 7),
+    range = monthRange(month);
+  const rows = (
+    await db.query<{ name: string }>(`SELECT category AS name FROM budgets WHERE book_id=$1 AND month=$2`, [
+      book,
+      month,
+    ])
+  ).rows;
+  if (!rows.length) return null;
+  const filters = new URLSearchParams({ ...range, to: today, profile: 'spending', limit: '1' });
+  for (const { name } of rows) filters.append('category', name);
+  const actual = await report(book, filters);
+  const variable =
+    actual.patterns.buckets.find((b: Bucket) => b.dimension === 'fixed' && b.name === 'other')?.amount || 0;
+  const full = await report(book, new URLSearchParams({ ...range, limit: '1' }));
+  if (actual.excludedCosts?.length || full.excludedCosts?.length) throw new Failure('部分分摊需要重新核对');
+  const posted = full.categories.reduce(
+    (n: number, row: { name: string; value: number }) =>
+      n + (rows.some(r => r.name === row.name) ? row.value : 0),
+    0,
+  );
+  const plans = (
+    await db.query<ForecastSchedule>(
+      `SELECT s.name,s.value,s.frequency,s.interval_count,s.anchor_day,to_char(s.next_date,'YYYY-MM-DD') AS next_date
+    FROM bill_schedules s WHERE s.user_id=$1 AND s.book_id=$2 AND NOT s.paused AND NOT s.amortize
+      AND s.value->>'kind'='expense' AND s.value->>'category'=ANY($3::text[])`,
+      [user, book, rows.map(r => r.name)],
+    )
+  ).rows;
+  const future = plans
+    .flatMap(p =>
+      recurringDates(p, today, range.to).map(date => ({ date, name: p.name, amount: p.value.amount })),
+    )
+    .sort((a, b) => a.date.localeCompare(b.date));
+  return budgetProjection(today, posted, variable, future);
 }

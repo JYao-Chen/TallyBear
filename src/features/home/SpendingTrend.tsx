@@ -120,7 +120,7 @@ export function SpendingTrend({
         )}
         {month === today.slice(0, 7) && (
           <span>
-            {t('今日净支出')} <Money value={dayTotal?.expense ?? 0} />
+            {t('今日净支出')} · {t('{0} 笔', [dayTotal?.count ?? 0])} <Money value={dayTotal?.expense ?? 0} />
             {!!dayTotal?.income && (
               <>
                 {t('今日收入')} <Money value={dayTotal.income} />

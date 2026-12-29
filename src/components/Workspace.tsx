@@ -1,7 +1,5 @@
 'use client';
-import { HomeSettings, useHomeSettings } from '@/features/home/HomeSettings';
-import { CashForecast } from './CashForecast';
-import { advancePeriod } from '@/lib/period';
+import { HomeDashboard } from '@/features/home/HomeDashboard';
 import { HomeTaskCenter } from './HomeTaskCenter';
 import { SectionTabs } from './SectionTabs';
 import { QuickActions } from '@/features/records/QuickActions';
@@ -20,7 +18,7 @@ import { FamilyFinanceEntry } from './FamilyFinanceEntry';
 import { ProductPrices } from './ProductPrices';
 import { SpendingAnalysis } from './SpendingAnalysis';
 import { deviceDateTime } from '@/lib/entry-time';
-import { InstallmentsPanel, InstallmentReminder } from './InstallmentsPanel';
+import { InstallmentsPanel } from './InstallmentsPanel';
 import { DateField } from './DateField';
 import { deployment, formatMoney, currencySymbol } from '@/lib/deployment';
 import { getLocale } from '@/lib/i18n';
@@ -69,9 +67,7 @@ import { Sidebar } from '@/features/shell/Sidebar';
 import { MobileTabBar } from '@/features/shell/MobileTabBar';
 import { AccountMenu } from '@/features/shell/AccountMenu';
 import { SubNav } from '@/features/shell/SubNav';
-import { Greeting } from '@/features/home/Greeting';
 import { CaptureCard } from '@/features/home/CaptureCard';
-import { MonthCard } from '@/features/home/MonthCard';
 import homeStyles from '@/features/home/home.module.css';
 import pageStyles from './Workspace.module.css';
 import shellStyles from '@/features/shell/shell.module.css';
@@ -92,7 +88,6 @@ import {
   ShieldCheck,
   Trash2,
   Upload,
-  ChevronRight,
   Sparkles,
   FolderHeart,
 } from 'lucide-react';
@@ -105,7 +100,7 @@ import { useWorkspaceSync } from '@/hooks/useWorkspaceSync';
 import { useSavedDraft } from '@/hooks/useSavedDraft';
 import { SchedulesPanel, type Schedule } from './SchedulesPanel';
 
-import { SpendingTrend } from '@/features/home/SpendingTrend';
+import { ReportEvidence } from './ReportEvidence';
 import { TransactionList } from './TransactionList';
 import { monthRange, type LedgerReport, type LedgerRow as Row } from '@/lib/ledger-types';
 import { CategoryRules } from './CategoryRules';
@@ -117,7 +112,7 @@ import { BudgetPanel } from './BudgetPanel';
 import planStyles from './WorkspacePlans.module.css';
 import entryStyles from './WorkspaceEntry.module.css';
 import { EntrySaveFeedback } from './EntrySaveFeedback';
-import { Button, Card, Segmented, Sheet, TextArea } from '@/ui';
+import { Button, Segmented, Sheet, TextArea } from '@/ui';
 import { QuickEntry } from './QuickEntry';
 import { ActivitiesPage } from './ActivitiesPage';
 import { invalidateActivityOptions, type Activity } from './ActivitySelect';
@@ -202,7 +197,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
   const [actionRow, actions] = useState<Row | null>(null);
   const [selected, setSelected] = useState<Row | null>(null);
   const [searchTarget, setSearchTarget] = useState<{ book: string; row: Row; edit?: boolean } | null>(null);
-  const home = useHomeSettings(user?.id);
+  const [refundReview, setRefundReview] = useState(false);
   const [draftCenter, showDraftCenter] = useState(false);
   const [sideChat, showChat] = useState(false);
   const [chatPrefill, setChatPrefill] = useState<{
@@ -229,7 +224,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     [month, setMonth] = useState(today().slice(0, 7));
   const [activities, setActivities] = useState<Activity[]>([]);
   const [entryActivityId, setEntryActivityId] = useState('');
-  const [homeActivityChoice, setHomeActivityChoice] = useState('');
   const launchActivity = useRef<string | null>(null);
   const [accounts, setAccounts] = useState<Account[]>([]),
     [budgets, setBudgets] = useState<Budget[]>([]);
@@ -548,12 +542,6 @@ export default function Workspace({ children }: { children?: ReactNode }) {
     switchPage('entry');
   }
   const spending = monthlyReport?.categories || [];
-  const weekEnd = advancePeriod(today(), 'day', 6);
-  const due = scheduleItems.filter(s => !s.paused && s.next_date <= weekEnd);
-  const chosenHomeActivity =
-    activities.find(a => a.id === homeActivityChoice && !a.archived)?.id ||
-    activities.find(a => !a.archived)?.id ||
-    '';
   async function reviewDrafts() {
     const key = book;
     const result = await api(`books/${book}/review`, 'POST', { entries: drafts });
@@ -962,6 +950,24 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                 {chat}
               </Sheet>
             )}
+            {refundReview && (
+              <ReportEvidence
+                book={book}
+                title={tr('待关联退款')}
+                query={new URLSearchParams({
+                  from: '1000-01-01',
+                  to: '9999-12-31',
+                  kind: 'refund',
+                  unlinked: 'yes',
+                  basis: 'cashflow',
+                }).toString()}
+                onSelect={row => {
+                  setRefundReview(false);
+                  openEntry(row);
+                }}
+                onClose={() => setRefundReview(false)}
+              />
+            )}
             {draftCenter && (
               <DraftCenter
                 onClose={() => showDraftCenter(false)}
@@ -1250,56 +1256,28 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                       </div>
                     )}
                     {page === 'home' && (
-                      <>
-                        <div className={homeStyles.welcome}>
-                          <Greeting
-                            name={user.name}
-                            book={current?.name}
-                            readOnly={current?.role === 'viewer'}
-                          />
-                          <HomeSettings settings={home} />
-                        </div>
-                        <div
-                          className={homeStyles.highlights}
-                          data-quick={home.prefs.captureFirst || undefined}
-                        >
-                          <div className={homeStyles.top}>
-                            <MonthCard
-                              month={month}
-                              today={today()}
-                              onMonth={setMonth}
-                              revision={revision}
-                              income={monthlyReport?.totals.income || 0}
-                              netExpense={
-                                (monthlyReport?.totals.expense || 0) - (monthlyReport?.totals.refund || 0)
-                              }
-                              budget={
-                                budgets.length
-                                  ? {
-                                      amount: budgets.reduce((n, b) => n + b.amount, 0),
-                                      spent: budgets.reduce(
-                                        (n, b) =>
-                                          n +
-                                          ((monthlyReport?.categories || []).find(c => c.name === b.category)
-                                            ?.value || 0),
-                                        0,
-                                      ),
-                                    }
-                                  : undefined
-                              }
-                            />
-                            {home.prefs.trend && monthlyReport && (
-                              <SpendingTrend
-                                key={book + month}
-                                month={month}
-                                today={today()}
-                                report={monthlyReport}
-                                book={book}
-                                onOpen={() => switchPage('insights')}
-                              />
-                            )}
-                          </div>
-                          {home.prefs.quick && canWrite && (
+                      <HomeDashboard
+                        user={user}
+                        book={book}
+                        bookName={current?.name}
+                        readOnly={current?.role === 'viewer'}
+                        month={month}
+                        today={today()}
+                        revision={revision}
+                        monthlyReport={monthlyReport}
+                        budgets={budgets}
+                        activities={activities}
+                        scheduled={scheduleItems}
+                        entries={drafts.length}
+                        canRecord={books.some(b => b.role !== 'viewer')}
+                        onMonth={setMonth}
+                        onInsights={() => switchPage('insights')}
+                        onEntries={() => switchPage('entries')}
+                        onActivities={() => switchPage('activities')}
+                        onRecord={recordToActivity}
+                        recent={list(8)}
+                        capture={
+                          canWrite && (
                             <CaptureCard
                               disabled={busy || aiRunning}
                               onSay={value => {
@@ -1318,33 +1296,11 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                 switchPage('entry');
                               }}
                             />
-                          )}
-                        </div>
-                        {home.prefs.forecast && (
-                          <div className={homeStyles.homeSection}>
-                            <CashForecast revision={revision} />
-                          </div>
-                        )}
-                      </>
-                    )}
-                    {page === 'home' && (
-                      <div className={homeStyles.lower}>
-                        {home.prefs.recent && (
-                          <Card
-                            title={tr('最近的记录')}
-                            action={
-                              <Button variant="ghost" size="sm" onClick={() => switchPage('entries')}>
-                                {tr('查看全部流水')}
-                                <ChevronRight size={15} />
-                              </Button>
-                            }
-                            className={homeStyles.homeSection}
-                          >
-                            {list(8)}
-                          </Card>
-                        )}
-                        <div className={homeStyles.pending}>
-                          {home.prefs.family && (
+                          )
+                        }
+                        family={
+                          <>
+                            <HomeFamilyInbox revision={revision} onChanged={refresh} />
                             <HomeTaskCenter
                               onChanged={() => {
                                 void refresh();
@@ -1386,82 +1342,25 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                                 }
                               }}
                             />
-                          )}{' '}
-                          {home.prefs.family && <HomeFamilyInbox revision={revision} onChanged={refresh} />}{' '}
-                          {
-                            <InstallmentReminder
-                              revision={revision}
-                              onOpen={() => {
-                                setPlanTab('installments');
-                                switchPage('schedules');
-                              }}
-                            />
-                          }
-                          {due.length > 0 && (
-                            <Card className={homeStyles.reminderCard}>
-                              <div className={homeStyles.reminderRow}>
-                                <span>
-                                  {tr('待核对及未来七天账单 {0} 项', [due.length])}
-                                  {due.slice(0, 3).map(item => (
-                                    <span className={homeStyles.upcoming} key={item.id}>
-                                      {item.next_date} · {item.name} · {formatMoney(item.value.amount)}
-                                    </span>
-                                  ))}
-                                </span>
-                                <Button
-                                  variant="secondary"
-                                  size="sm"
-                                  onClick={() => {
-                                    setPlanTab('renewal');
-                                    switchPage('schedules');
-                                  }}
-                                >
-                                  {tr('查看账单')}
-                                </Button>
-                              </div>
-                            </Card>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                    {page === 'home' && home.prefs.activities && activities.some(a => !a.archived) && (
-                      <Card
-                        title={tr('进行中的活动')}
-                        action={
-                          <Button variant="ghost" size="sm" onClick={() => switchPage('activities')}>
-                            {tr('查看全部活动')}
-                            <ChevronRight size={16} />
-                          </Button>
+                          </>
                         }
-                        className={homeStyles.homeSection}
-                      >
-                        <p className={homeStyles.sectionHint}>
-                          {tr('从首页直接记入活动，不必先进入活动详情。')}
-                        </p>
-                        <div className={homeStyles.activityPicker}>
-                          <label>
-                            {tr('选择活动')}
-                            <FormSelect value={chosenHomeActivity} onChange={setHomeActivityChoice}>
-                              {activities
-                                .filter(a => !a.archived)
-                                .map(a => (
-                                  <option key={a.id} value={a.id}>
-                                    {a.familyName ? `${a.familyName} · ` : ''}
-                                    {a.name} · {a.category}
-                                  </option>
-                                ))}
-                            </FormSelect>
-                          </label>
-                          <Button
-                            variant="primary"
-                            disabled={!books.some(b => b.role !== 'viewer')}
-                            onClick={() => recordToActivity(chosenHomeActivity)}
-                          >
-                            <Plus size={17} />
-                            {tr('记一笔到活动')}
-                          </Button>
-                        </div>
-                      </Card>
+                        onOpen={destination => {
+                          if (destination === 'drafts') return openDraftCenter();
+                          if (destination === 'jobs')
+                            return window.dispatchEvent(new Event('tallybear:show-jobs'));
+                          if (destination === 'renewal' || destination === 'installments') {
+                            setPlanTab(destination);
+                            switchPage('schedules');
+                            return;
+                          }
+                          if (destination === 'refunds') {
+                            switchPage('entries');
+                            setRefundReview(true);
+                            return;
+                          }
+                          switchPage(destination);
+                        }}
+                      />
                     )}
                     {page === 'archive' && (
                       <EntryArchive key={book} book={book} onOpen={id => void loadRecord(book, id)} />

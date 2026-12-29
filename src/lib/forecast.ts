@@ -41,6 +41,23 @@ const units: Record<ForecastSchedule['frequency'], PeriodUnit> = {
   monthly: 'month',
   yearly: 'year',
 };
+export function recurringDates(bill: ForecastSchedule, today: string, last: string) {
+  const dates: string[] = [];
+  const unit = units[bill.frequency];
+  let date = bill.next_date;
+  if (date < today && (unit === 'day' || unit === 'week')) {
+    const interval = (unit === 'day' ? 1 : 7) * bill.interval_count;
+    date = advancePeriod(
+      date,
+      'day',
+      Math.ceil((Date.parse(today) - Date.parse(date)) / 86400000 / interval) * interval,
+    );
+  }
+  for (; date <= last; date = advancePeriod(date, unit, bill.interval_count, bill.anchor_day)) {
+    if (date >= today) dates.push(date);
+  }
+  return dates;
+}
 export function makeForecast(
   today: string,
   user: string,
@@ -88,24 +105,13 @@ export function makeForecast(
       !(kind === 'expense' && credits.some(w => w.id === accountId))
     )
       continue;
-    const unit = units[bill.frequency];
-    let date = bill.next_date;
-    if (date < today && (unit === 'day' || unit === 'week')) {
-      const interval = (unit === 'day' ? 1 : 7) * bill.interval_count;
-      date = advancePeriod(
+    for (const date of recurringDates(bill, today, last)) {
+      events.push({
         date,
-        'day',
-        Math.ceil((Date.parse(today) - Date.parse(date)) / 86400000 / interval) * interval,
-      );
-    }
-    for (; date <= last; date = advancePeriod(date, unit, bill.interval_count, bill.anchor_day)) {
-      if (date >= today)
-        events.push({
-          date,
-          name: bill.name,
-          amount: kind === 'income' ? amount : -amount,
-          kind: kind === 'income' ? 'income' : 'bill',
-        });
+        name: bill.name,
+        amount: kind === 'income' ? amount : -amount,
+        kind: kind === 'income' ? 'income' : 'bill',
+      });
     }
   }
   return { today, cash, creditReserve, overdue, events: events.sort((a, b) => a.date.localeCompare(b.date)) };

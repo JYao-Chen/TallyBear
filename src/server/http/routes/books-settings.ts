@@ -1,3 +1,4 @@
+import { monthlyBudgetProjection } from '@/server/planning';
 import { periodPlans, changePeriod } from '@/server/planning';
 import { renameCategoryRecords } from '@/server/category-rename';
 import { NextResponse } from 'next/server';
@@ -8,6 +9,13 @@ import { lockBook } from '@/server/ledger';
 import { type Route, methods, name } from '../handler';
 
 export const routes: Route[] = [
+  {
+    method: 'GET',
+    pattern: '/books/:book/budget-projection',
+    auth: 'user',
+    handler: async ({ user, params: { book } }) =>
+      NextResponse.json(await monthlyBudgetProjection(book, user.id)),
+  },
   ...methods(['GET', 'PUT', 'DELETE'], {
     pattern: '/books/:book/period-budgets',
     auth: 'user',
