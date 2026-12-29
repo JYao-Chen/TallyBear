@@ -1,12 +1,16 @@
 'use client';
-import { Button, Chip, ConfirmDialog, Input, ListRow, Sheet, TextArea } from '@/ui';
+import { Button, ConfirmDialog, Input, Sheet, TextArea } from '@/ui';
 import styles from './FinanceChat.module.css';
 import { chatVisibleText } from '@/lib/chat-visible-text';
 import { ProfileLocation } from './ProfileLocation';
 import type { ProfileContext } from '@/lib/personal-profile';
-import { PagedList } from './PagedList';
 
 import { placeChatCards } from '@/lib/chat-card-placement';
+import type { FollowQuery } from '@/lib/finance-query';
+import { ChatScope } from './ChatScope';
+import { ChatLibrary, type Report, type ActionLog } from './ChatLibrary';
+import { newId } from '@/lib/client-id';
+import { api as request } from '@/lib/client-api';
 import { FinanceComposer } from './FinanceComposer';
 import type { ChatAction } from '@/lib/chat-actions';
 import { ChatActionCards } from './ChatActionCards';
@@ -17,7 +21,7 @@ import { updateThinking } from '@/lib/thinking';
 import { useTheme } from './ThemeProvider';
 import { themes } from '@/lib/themes';
 import { useEffect, useRef, useState } from 'react';
-import { Plus, FileText, MessagesSquare, Download, Trash2, Pencil, History, Images } from 'lucide-react';
+import { Plus, FileText, Download, Trash2, Pencil, History, Images } from 'lucide-react';
 import { readEvents } from '@/lib/events';
 import { FinanceNarrative } from './FinanceNarrative';
 import type { AgentArtifact } from '@/server/finance-agent';
@@ -32,38 +36,13 @@ type Turn = {
   model: string;
   created_at?: string;
 };
-type ActionLog = {
-  id: string;
-  title: string;
-  created_at: string;
-  status: 'success' | 'failed' | 'undone';
-  canUndo: boolean;
-};
-async function actionRecords(query: string): Promise<ActionLog[]> {
-  const response = await fetch('/api/assistant-actions?' + query);
-  const value = await response.json();
-  if (!response.ok) throw new Error(value.error);
-  return value;
-}
-type Report = {
-  id: string;
-  title: string;
-  content: string;
-  artifacts: AgentArtifact;
-  model: string;
-  version: number;
-  created_at: string;
-};
-async function api(book: string, body?: unknown, id?: string) {
-  const r = await fetch(`/api/books/${book}/chat${id ? '?id=' + id : ''}`, {
-    method: body ? 'POST' : 'GET',
-    headers: { 'Content-Type': 'application/json' },
-    body: body ? JSON.stringify(body) : undefined,
-  });
-  const d = await r.json();
-  if (!r.ok) throw new Error(d.error);
-  return d;
-}
+const actionRecords = (query: string) => request<ActionLog[]>('assistant-actions?' + query);
+const api = (book: string, body?: unknown, id?: string) =>
+  request(
+    'books/' + book + '/chat' + (id ? '?id=' + encodeURIComponent(id) : ''),
+    body ? 'POST' : 'GET',
+    body,
+  );
 function QueryScope({ books }: { books: AgentArtifact['analysisBooks'] }) {
   const { t: tr } = useI18n();
   const names = books
@@ -75,13 +54,6 @@ function QueryScope({ books }: { books: AgentArtifact['analysisBooks'] }) {
       {tr('查询范围')}：{names}
     </small>
   ) : null;
-}
-function requestUUID() {
-  const b = crypto.getRandomValues(new Uint8Array(16));
-  b[6] = (b[6] & 15) | 64;
-  b[8] = (b[8] & 63) | 128;
-  const h = Array.from(b, x => x.toString(16).padStart(2, '0')).join('');
-  return `${h.slice(0, 8)}-${h.slice(8, 12)}-${h.slice(12, 16)}-${h.slice(16, 20)}-${h.slice(20)}`;
 }
 function toolScope(args: unknown) {
   const a = (args || {}) as Record<string, unknown>;
@@ -116,7 +88,7 @@ export function FinanceChat({
   onChanged?: () => Promise<unknown>;
   initialTarget?: { id: string; entity: string };
   onTargetOpened?: () => void;
-  initialPrompt?: { id: string; text: string; source?: 'help' };
+  initialPrompt?: { id: string; text: string; focus?: FollowQuery; source?: 'help' | 'context' };
   onPromptOpened?: () => void;
   book: string;
   month: string;
@@ -155,6 +127,11 @@ export function FinanceChat({
       title: string;
       version?: number;
     } | null>(null);
+  const [focus, attach] = useState<FollowQuery>();
+  const [restricted, setScope] = useState<string[]>();
+  const [includePrior, allowPrior] = useState(true);
+  const [hit, highlight] = useState<string>(),
+    [windowSize, showMore] = useState(20);
   const [libraryOpen, setLibraryOpen] = useState(false);
   const [replyAction, setReplyAction] = useState<ChatAction | null>(null);
   const [history, setHistory] = useState<ActionLog[]>([]);
@@ -243,13 +220,43 @@ export function FinanceChat({
     setList(d.conversations);
     setReports(d.reports);
   }
-  async function load(next: string) {
+  function askChart(prompt: string, query?: FollowQuery) {
+    if (
+      restricted &&
+      query &&
+      (query.filters.scope !== 'books' || query.filters.bookIds?.some(id => !restricted.includes(id)))
+    )
+      return setError('超出本次分析范围');
+    setText(prompt);
+    attach(query);
+    setTab('chat');
+    setReport(null);
+    setReplyAction(null);
+    requestAnimationFrame(() => bodyRef.current?.parentElement?.querySelector('textarea')?.focus());
+  }
+  function restoreView(records: Turn[], target?: string) {
+    attach(undefined);
+    const last = records.at(-1)?.artifacts;
+    setScope(
+      last?.restricted
+        ? (last.analysisBooks?.map(b => b.id).filter(id => books.some(b => b.id === id)) ?? [])
+        : undefined,
+    );
+    allowPrior(last?.includePrior !== false);
+    highlight(target);
+    const start = target ? records.findIndex(v => v.id === target) : -1;
+    showMore(start < 0 ? 20 : Math.max(20, records.length - start));
+    nearBottom.current = !target;
+    setTurns(records);
+  }
+  async function load(next: string, target?: string) {
     setError('');
     setReplyAction(null);
     try {
       const d = await api(book, undefined, next);
       setId(next);
-      setTurns(d.turns);
+      if (next !== id || target) restoreView(d.turns, target);
+      else setTurns(d.turns);
       setReport(null);
       setTab('chat');
     } catch (e) {
@@ -269,7 +276,7 @@ export function FinanceChat({
         if (!alive) return;
         if (initialTarget.entity === 'conversation') {
           setId(initialTarget.id);
-          setTurns(d.turns);
+          restoreView(d.turns);
           setReport(null);
           setTab('chat');
         } else {
@@ -292,10 +299,15 @@ export function FinanceChat({
     setReport(null);
     setTab('chat');
     setText(tr(initialPrompt.text));
+    attach(initialPrompt.focus);
+    if (initialPrompt.focus?.filters.scope === 'books' && initialPrompt.focus.filters.bookIds)
+      setScope(initialPrompt.focus.filters.bookIds);
     setNotice(
-      initialPrompt.source === 'help'
-        ? tr('已带入说明主题，请补充问题后发送。')
-        : tr('请上传需要核对的支付账单截图，然后发送消息。'),
+      initialPrompt.source === 'context'
+        ? ''
+        : initialPrompt.source === 'help'
+          ? tr('已带入说明主题，请补充问题后发送。')
+          : tr('请上传需要核对的支付账单截图，然后发送消息。'),
     );
     onPromptOpened?.();
     requestAnimationFrame(() => bodyRef.current?.parentElement?.querySelector('textarea')?.focus());
@@ -322,7 +334,11 @@ export function FinanceChat({
     if (nearBottom.current) bodyRef.current?.scrollTo({ top: bodyRef.current.scrollHeight });
   }, [turns, status]);
   useEffect(() => {
-    if (!id || busy) return;
+    if (hit) bodyRef.current?.querySelector('[data-hit]')?.scrollIntoView({ block: 'start' });
+  }, [hit, id]);
+  const running = turns.some(t => t.status === 'running');
+  useEffect(() => {
+    if (!id || busy || !running) return;
     let alive = true;
     const t = setInterval(
       () =>
@@ -337,7 +353,7 @@ export function FinanceChat({
       alive = false;
       clearInterval(t);
     };
-  }, [book, id, busy]);
+  }, [book, id, busy, running]);
   const appliedActions = turns
     .flatMap(t =>
       (t.artifacts.actions || [])
@@ -353,6 +369,10 @@ export function FinanceChat({
     if (appliedActions) void onChanged?.();
   }, [appliedActions, onChanged]);
   async function send(prompt = text) {
+    if (restricted && (!restricted.length || restricted.some(id => !books.some(b => b.id === id))))
+      return setError('所选账本权限已变化，请重新选择');
+    if (restricted && images.length) return setError('限定账本时仅支持只读分析，请先移除图片');
+    highlight(undefined);
     if (busy || uploading || turns.some(t => t.status === 'running') || (!prompt.trim() && !images.length))
       return;
     setError('');
@@ -365,7 +385,7 @@ export function FinanceChat({
     let current = id,
       persisted = false,
       done = false;
-    const requestId = requestUUID(),
+    const requestId = newId(),
       question = prompt || tr('请识别附图账单'),
       outgoingImages = images.map(i => i.data);
     activeTask.current = requestId;
@@ -391,9 +411,12 @@ export function FinanceChat({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          profileContext: useHistory ? profileContext : undefined,
+          analysisBooks: restricted,
+          focus,
+          includePrior,
+          profileContext: useHistory && !restricted ? profileContext : undefined,
           deviceTime: deviceDateTime(),
-          useHistory,
+          useHistory: !restricted && useHistory,
           thinking,
           operation: 'send',
           actionId: replyAction?.id,
@@ -408,12 +431,14 @@ export function FinanceChat({
       const savedBody = await saved.json();
       if (!saved.ok) throw new Error(savedBody.error || '消息未发送，请重试');
       persisted = true;
+      attach(undefined);
       setProfileContext(undefined);
       setText('');
       setImages([]);
       setReplyAction(null);
       setNotice('消息已保存，切换页面后助手仍会继续处理。');
       await refresh();
+      window.dispatchEvent(new Event('tallybear:job'));
       const response = await fetch(`/api/jobs/${savedBody.jobId || requestId}?stream=1`, {
         signal: controller.signal,
       });
@@ -521,118 +546,17 @@ export function FinanceChat({
   }
   const cardsByTurn = placeChatCards(turns),
     latestTurn = turns.at(-1);
-  const library = (
-    <div className={styles.financeLibrary}>
-      <div className={styles.panelTitle}>
-        <h2>{tr(themes[theme].assistant)}</h2>
-        <Button
-          variant="ghost"
-          title={tr('新对话')}
-          aria-label={tr('新对话')}
-          disabled={busy}
-          onClick={() => {
-            setId('');
-            setTurns([]);
-            setReplyAction(null);
-            setReport(null);
-            setTab('chat');
-            setLibraryOpen(false);
-          }}
-        >
-          <Plus size={20} />
-        </Button>
-      </div>
-      <div className={styles.tabs}>
-        <Button
-          size="sm"
-          aria-pressed={tab === 'chat'}
-          disabled={busy}
-          onClick={() => {
-            setTab('chat');
-            setReport(null);
-          }}
-        >
-          <MessagesSquare size={16} />
-          {tr('对话')}
-        </Button>
-        <Button size="sm" aria-pressed={tab === 'reports'} disabled={busy} onClick={() => setTab('reports')}>
-          <FileText size={16} />
-          {tr('报告')}
-        </Button>
-        <Button size="sm" aria-pressed={tab === 'actions'} onClick={() => setTab('actions')}>
-          {tr('助手操作记录')}
-        </Button>
-      </div>
-      <div className={styles.financeHistory}>
-        {tab === 'actions' ? (
-          history.length ? (
-            history.map(row => (
-              <ListRow
-                key={row.id}
-                title={tr(row.title)}
-                meta={new Date(row.created_at).toLocaleString(getLocale())}
-                leading={
-                  <Chip>
-                    {tr(row.status === 'undone' ? '已撤销' : row.status === 'failed' ? '失败' : '已执行')}
-                  </Chip>
-                }
-                end={
-                  row.canUndo ? (
-                    <Button size="sm" disabled={undoBusy} onClick={() => setUndoId(row.id)}>
-                      {tr('撤销')}
-                    </Button>
-                  ) : (
-                    row.status !== 'undone' && tr('不可撤销')
-                  )
-                }
-              />
-            ))
-          ) : (
-            <p>{tr('暂无操作记录')}</p>
-          )
-        ) : (
-          <PagedList<(typeof list)[number] | Report> items={tab === 'chat' ? list : reports} resetKey={tab}>
-            {item => (
-              <div className={styles.financeHistoryRow} key={item.id}>
-                <Button
-                  aria-pressed={tab === 'chat' ? item.id === id : item.id === report?.id}
-                  disabled={busy}
-                  onClick={() => {
-                    if (tab === 'chat') load(item.id);
-                    else setReport(item as Report);
-                    setLibraryOpen(false);
-                  }}
-                >
-                  <strong>{item.title}</strong>
-                  <small>
-                    {new Date('updated_at' in item ? item.updated_at : item.created_at).toLocaleDateString(
-                      getLocale(),
-                    )}
-                  </small>
-                </Button>
-                <Button
-                  className={styles.historyDelete}
-                  disabled={busy}
-                  title={tr(tab === 'chat' ? '删除对话' : '删除报告')}
-                  aria-label={tr('删除') + ' ' + item.title}
-                  onClick={() =>
-                    setDeleteTarget({
-                      kind: tab === 'chat' ? 'chat' : 'report',
-                      id: item.id,
-                      title: item.title,
-                      version: 'version' in item ? item.version : undefined,
-                    })
-                  }
-                >
-                  <Trash2 size={17} />
-                </Button>
-              </div>
-            )}
-          </PagedList>
-        )}
-      </div>
-    </div>
-  );
+  function startConversation() {
+    setId('');
+    setTurns([]);
+    attach(undefined);
+    highlight(undefined);
+    showMore(20);
+    setProfileContext(undefined);
+    setReplyAction(null);
+    setReport(null);
+    setTab('chat');
+  }
   return (
     <section className={styles.financeWorkspace}>
       <ConfirmDialog
@@ -654,7 +578,24 @@ export function FinanceChat({
           title={tr('对话与报告')}
           onClose={() => setLibraryOpen(false)}
         >
-          {library}
+          <ChatLibrary
+            book={book}
+            tab={tab}
+            setTab={setTab}
+            report={report}
+            setReport={setReport}
+            list={list}
+            reports={reports}
+            history={history}
+            busy={busy}
+            undoBusy={undoBusy}
+            setUndoId={setUndoId}
+            id={id}
+            startConversation={startConversation}
+            load={load}
+            setDeleteTarget={setDeleteTarget}
+            setLibraryOpen={setLibraryOpen}
+          />
         </Sheet>
       )}
       <div className={styles.financeMain}>
@@ -677,12 +618,7 @@ export function FinanceChat({
               aria-label={tr('新对话')}
               title={tr('新对话')}
               onClick={() => {
-                setId('');
-                setTurns([]);
-                setProfileContext(undefined);
-                setReplyAction(null);
-                setReport(null);
-                setTab('chat');
+                startConversation();
               }}
             >
               <Plus size={19} />
@@ -760,7 +696,14 @@ export function FinanceChat({
                   </p>
                 </details>
                 <div data-report-body className={styles.reportBody}>
-                  <FinanceNarrative book={book} text={report.content} artifacts={report.artifacts} />
+                  <FinanceNarrative
+                    key={report.id}
+                    source={{ kind: 'report', book, id: report.id }}
+                    onAsk={askChart}
+                    book={book}
+                    text={report.content}
+                    artifacts={report.artifacts}
+                  />
                 </div>
               </>
             ) : tab === 'reports' ? (
@@ -777,12 +720,15 @@ export function FinanceChat({
                     <h2>{tr('想记什么，聊聊就好')}</h2>
                     <p className={styles.financeWelcomeCaption}>{tr('记账、整理订阅，或看看最近的开销。')}</p>
                     <div className={styles.financeSuggestions}>
-                      {[
-                        '帮我记一笔，缺少的信息请问我',
-                        '帮我设置一个周期订阅',
-                        '把通勤消费保存为常用一笔',
-                        '分析这个月的财务状况，生成图文报告',
-                      ].map(q => (
+                      {(restricted
+                        ? ['按类别分析这个月的消费', '对比近三个月的支出趋势']
+                        : [
+                            '帮我记一笔，缺少的信息请问我',
+                            '帮我设置一个周期订阅',
+                            '把通勤消费保存为常用一笔',
+                            '分析这个月的财务状况，生成图文报告',
+                          ]
+                      ).map(q => (
                         <Button
                           key={q}
                           disabled={busy}
@@ -797,8 +743,18 @@ export function FinanceChat({
                     </div>
                   </div>
                 )}
-                {turns.map((t, index) => (
-                  <article className={styles.financeTurn} key={t.id}>
+                {turns.length > windowSize && (
+                  <Button
+                    onClick={() => {
+                      nearBottom.current = false;
+                      showMore(n => n + 20);
+                    }}
+                  >
+                    {tr('显示更早的问答')}
+                  </Button>
+                )}
+                {turns.slice(-windowSize).map((t, index) => (
+                  <article data-hit={t.id === hit || undefined} className={styles.financeTurn} key={t.id}>
                     <div className={styles.financeQuestion}>
                       <QueryScope books={t.artifacts.analysisBooks} />
                       <span>{t.question}</span>
@@ -828,7 +784,14 @@ export function FinanceChat({
                           ))}
                         </details>
                       )}
-                      <FinanceNarrative book={book} text={t.answer} artifacts={t.artifacts} />
+                      <FinanceNarrative
+                        streaming={t.status === 'running'}
+                        source={t.status === 'complete' ? { book, id: t.id, kind: 'turn' } : undefined}
+                        onAsk={askChart}
+                        book={book}
+                        text={t.answer}
+                        artifacts={t.artifacts}
+                      />
                       {t.error && <p className={styles.error}>{t.error}</p>}
                       {!t.artifacts.actions?.length && t.artifacts.drafts?.length > 0 && (
                         <div className={styles.draftChatCard}>
@@ -836,7 +799,6 @@ export function FinanceChat({
                             {tr('整理出')}
                             {t.artifacts.drafts.length} {tr('笔待确认草稿')}
                           </strong>
-                          <></>
                           <Button
                             variant="primary"
                             disabled={busy || !canWrite}
@@ -959,8 +921,27 @@ export function FinanceChat({
         )}
         {tab === 'chat' && !report && (
           <FinanceComposer
+            focus={focus}
+            onClearFocus={() => attach(undefined)}
+            restricted={!!restricted}
+            scopeControl={
+              <ChatScope
+                books={books}
+                current={book}
+                selected={restricted}
+                includePrior={includePrior}
+                history={allowPrior}
+                busy={busy}
+                onChange={ids => {
+                  setScope(ids);
+                  attach(undefined);
+                  setReplyAction(null);
+                  setProfileContext(undefined);
+                }}
+              />
+            }
             locationControl={
-              useHistory ? (
+              useHistory && !restricted ? (
                 <ProfileLocation value={profileContext} onChange={setProfileContext} disabled={busy} />
               ) : undefined
             }
@@ -1073,6 +1054,9 @@ export function FinanceChat({
               } else if (id === deleteTarget.id) {
                 setId('');
                 setTurns([]);
+                attach(undefined);
+                highlight(undefined);
+                showMore(20);
                 setReplyAction(null);
               }
               setDeleteTarget(null);

@@ -21,11 +21,28 @@ export function ChoicePicker({
 }) {
   const { t: tr, locale } = useI18n();
   const [query, setQuery] = useState('');
-  const filtered = options.filter(o =>
-    o.label.toLocaleLowerCase().includes(query.trim().toLocaleLowerCase()),
-  );
+  const [limit, show] = useState(48);
+  const search = query.trim().toLocaleLowerCase();
+  const filtered = search ? options.filter(o => o.label.toLocaleLowerCase().includes(search)) : options;
+  const change = (value: string) => {
+    setQuery(value);
+    show(48);
+  };
   return (
-    <Sheet open closeLabel={tr('关闭弹窗')} title={title} onClose={onClose} picker>
+    <Sheet
+      open
+      footer={
+        values && (
+          <Button type="button" variant="primary" onClick={onClose}>
+            {locale === 'en' ? 'Done' : '完成选择'}
+          </Button>
+        )
+      }
+      closeLabel={tr('关闭弹窗')}
+      title={title}
+      onClose={onClose}
+      picker
+    >
       <div className="choice-picker">
         {options.length > 6 && (
           <div className="choice-search">
@@ -35,14 +52,14 @@ export function ChoicePicker({
               aria-label={tr('搜索') + title}
               placeholder={tr('搜索名称')}
               value={query}
-              onChange={e => setQuery(e.target.value)}
+              onChange={e => change(e.target.value)}
             />
             {query && (
               <button
                 type="button"
                 className="icon-button"
                 aria-label={tr('清空搜索')}
-                onClick={() => setQuery('')}
+                onClick={() => change('')}
               >
                 <X size={16} />
               </button>
@@ -70,7 +87,7 @@ export function ChoicePicker({
             }
           }}
         >
-          {filtered.map(o => (
+          {filtered.slice(0, limit).map(o => (
             <button
               type="button"
               className="choice-option"
@@ -90,17 +107,17 @@ export function ChoicePicker({
               </span>
             </button>
           ))}
+          {limit < filtered.length && (
+            <Button size="sm" onClick={() => show(n => n + 48)}>
+              {tr('继续显示 {0} 项', [Math.min(48, filtered.length - limit)])}
+            </Button>
+          )}
           {!filtered.length && (
             <p className="choice-empty" role="status">
               {tr('没有找到，试试其他关键词')}
             </p>
           )}
         </div>
-        {values && (
-          <Button type="button" variant="primary" onClick={onClose}>
-            {locale === 'en' ? 'Done' : '完成选择'}
-          </Button>
-        )}
       </div>
     </Sheet>
   );

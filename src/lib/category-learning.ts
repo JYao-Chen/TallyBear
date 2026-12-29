@@ -5,7 +5,7 @@ export const categorySuggestionSchema = z.object({
   originalCategory: z.string().max(60),
   category: z.string().max(60),
   confidence: z.number().min(0).max(1),
-  basis: z.enum(['template', 'route', 'merchant_context', 'merchant', 'context']),
+  basis: z.enum(['rule', 'template', 'route', 'merchant_context', 'merchant', 'context']),
   evidenceCount: z.number().int().nonnegative(),
 });
 export type CategorySuggestion = z.infer<typeof categorySuggestionSchema>;

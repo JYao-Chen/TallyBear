@@ -1,5 +1,10 @@
 'use client';
+import { BearScene } from '@/ui/BearScene';
 import styles from './QuickEntry.module.css';
+import { ForeignFields } from '@/features/records/ForeignFields';
+import { convertForeign } from '@/lib/entry-records';
+import { EntryAmount } from './EntryAmount';
+import type { LedgerRow } from '@/lib/ledger-types';
 import { Button, Field, Input, Segmented, FilledBadge } from '@/ui';
 import { EntryInstallmentFields } from './EntryInstallmentFields';
 import { claimRequest } from './ExpenseClaims';
@@ -11,10 +16,10 @@ import { ReceiptOriginHint } from './ReceiptOriginHint';
 import { normalizeTransactionTime, recordingDate } from '@/lib/entry-time';
 import { manualEntryDate } from '@/lib/manual-entry-date';
 import { SceneFields } from './SceneFields';
-import { emptyScene } from '@/lib/entry-scene';
+import { emptyScene, hasScene } from '@/lib/entry-scene';
 import type { ManagedBook } from './ManagementPages';
 import { DateField } from './DateField';
-import { formatMoney, currencySymbol } from '@/lib/deployment';
+import { formatMoney } from '@/lib/deployment';
 import { useI18n } from './LanguageProvider';
 import { TransactionPhotos } from './TransactionPhotos';
 import { VerificationConfirm } from './VerificationConfirm';
@@ -28,7 +33,7 @@ import { LineItemsEditor } from './LineItems';
 import type { LineItem } from '@/lib/line-items';
 import { RefundPicker } from './RefundPicker';
 import { amountToCents } from '@/server/model';
-import type { Draft, Original } from './DraftReview';
+import type { Draft } from './DraftReview';
 import type { SearchResult } from './GlobalSearch';
 import { purchaseDefaults, purchaseFromRow } from '@/lib/purchase-memory';
 import { ActivitySelect } from './ActivitySelect';
@@ -51,14 +56,15 @@ export function QuickEntry({
   onDraftChange,
   categories,
   recentCategories = [],
+  recentRows = [],
   accounts,
-  originals,
   onSave,
   onCancel,
 }: {
   book: string;
   books: ManagedBook[];
   recentCategories?: string[];
+  recentRows?: LedgerRow[];
   categories: { name: string; icon: string; archived: boolean }[];
   initial?: Draft;
   reviewDraft?: Draft;
@@ -67,7 +73,6 @@ export function QuickEntry({
   savedDraft?: Partial<Draft>;
   onDraftChange?: (draft: Partial<Draft>) => void;
   accounts: (AccountIdentity & { id: string; family_id?: string | null })[];
-  originals: Original[];
   onSave: (entry: Draft, again?: boolean) => Promise<void>;
   onCancel: () => void;
 }) {
@@ -172,6 +177,7 @@ export function QuickEntry({
     [error, setError] = useState(''),
     [saved, setSaved] = useState(false),
     [walletNotice, setWalletNotice] = useState('');
+  const [foreign, setForeign] = useState(seed?.foreign || null);
   const [installment, setInstallment] = useState(seed?.installment || null);
   const [draftAction, setDraftAction] = useState<'create' | 'skip' | 'merge'>(
     reviewDraft?.action || 'create',
@@ -185,7 +191,7 @@ export function QuickEntry({
     const open = new Set<string>();
     if (seed?.payee || seed?.platform || seed?.product) open.add('merchant');
     if (seed?.lineItems?.length) open.add('items');
-    if (seed?.scene && JSON.stringify(seed.scene) !== JSON.stringify(emptyScene())) open.add('scene');
+    if (hasScene(seed?.scene)) open.add('scene');
     if (seed?.note) open.add('note');
     if (seed?.orderId || seed?.externalId) open.add('order');
     if (seed?.activityId) open.add('activity');
@@ -222,8 +228,10 @@ export function QuickEntry({
       });
     return () => c.abort();
   }, [repaying, saved]);
+  // Hydrating an unchanged server draft must not issue a PUT or wake other tabs.
+  const entered = useRef(false);
   useEffect(() => {
-    if (initial || reviewDraft) return;
+    if (!entered.current || initial || reviewDraft) return;
     let cents = 0;
     try {
       cents = amount ? amountToCents(amount) : 0;
@@ -232,6 +240,7 @@ export function QuickEntry({
     }
     pendingId.current ??= id();
     change.current?.({
+      foreign,
       claimRecipientId: kind === 'expense' ? claimRecipient || null : null,
       targetBook: destination,
       id: pendingId.current,
@@ -261,6 +270,7 @@ export function QuickEntry({
     });
   }, [
     kind,
+    foreign,
     installment,
     amount,
     date,
@@ -286,7 +296,14 @@ export function QuickEntry({
     destination,
     activityId,
     claimRecipient,
+    reviewDraft,
   ]);
+  useEffect(() => {
+    entered.current = true;
+    return () => {
+      entered.current = false;
+    };
+  }, []);
   function fillFromOriginal(row: SearchResult) {
     setChanged(
       old =>
@@ -340,12 +357,14 @@ export function QuickEntry({
           account === target)
       )
         throw new Error(tr('请选择付款钱包和要还款的信用账户'));
+      if (foreign && convertForeign(foreign) !== cents) throw Error(tr('请核对原币金额、汇率与本位币金额'));
       if (draftAction === 'merge' && (!mergeId || !mergeVersion)) throw new Error(tr('请选择已有记录'));
       if (draftAction !== 'skip' && draftAction !== 'merge' && !cents) throw new Error('请输入大于0的金额');
       pendingId.current ??= initial?.id || id();
       await onSave(
         {
           ...seed,
+          foreign,
           ...(reviewDraft
             ? {
                 action: draftAction,
@@ -398,6 +417,7 @@ export function QuickEntry({
         setChanged(new Set());
         setFilled(new Set());
         setInstallment(null);
+        setForeign(null);
         if (!again) setDate(recordingDate());
         setClaimRecipient('');
         setAmount('');
@@ -424,7 +444,30 @@ export function QuickEntry({
       setBusy(false);
     }
   }
-  const sceneFilled = JSON.stringify(scene) !== JSON.stringify(emptyScene());
+  const last =
+    !initial &&
+    !reviewDraft &&
+    kind === 'expense' &&
+    destination === book &&
+    !amount &&
+    !title &&
+    !payee &&
+    !lineItems.length &&
+    !orderId &&
+    !externalId &&
+    !changed.size
+      ? recentRows.find(
+          r =>
+            r.kind === 'expense' &&
+            !r.cost_row_key &&
+            !r.family_movement_id &&
+            !r.claim_id &&
+            r.amount > 0 &&
+            accounts.some(a => a.id === r.account_id) &&
+            categoryOptions.some(c => c.value === r.category),
+        )
+      : undefined;
+  const sceneFilled = hasScene(scene);
   const extras = [
     {
       key: 'merchant',
@@ -447,6 +490,22 @@ export function QuickEntry({
     ...(kind === 'expense' ? [{ key: 'installment', label: '分期', summary: installment ? '✓' : '' }] : []),
     { key: 'photos', label: '生活附图', summary: photoIds.length ? String(photoIds.length) : '' },
   ];
+  const [simple, setSimple] = useState(false);
+  const canSimplify =
+    !reviewDraft &&
+    !initial &&
+    ['expense', 'income'].includes(kind) &&
+    !repaying &&
+    !title &&
+    !occurredAt &&
+    date === recordingDate() &&
+    destination === book &&
+    !claimRecipient &&
+    !foreign &&
+    !openExtras.size &&
+    !extras.some(e => e.summary) &&
+    !attachmentIds.length;
+  const compact = canSimplify && simple;
   const toggleExtra = (key: string) =>
     setOpenExtras(old => {
       const next = new Set(old);
@@ -469,8 +528,7 @@ export function QuickEntry({
     setMemorySuggestions(next.memorySuggestions);
     if (next.payee || next.platform || next.product) setOpenExtras(old => new Set(old).add('merchant'));
     if (next.note) setOpenExtras(old => new Set(old).add('note'));
-    if (next.scene && JSON.stringify(next.scene) !== JSON.stringify(emptyScene()))
-      setOpenExtras(old => new Set(old).add('scene'));
+    if (hasScene(next.scene)) setOpenExtras(old => new Set(old).add('scene'));
   };
   const draftStateSnapshot: Draft = {
     ...(reviewDraft || ({ id: pendingId.current || 'draft' } as Draft)),
@@ -504,6 +562,7 @@ export function QuickEntry({
           )}
           {!!reviewDraft.matches?.length && (
             <div className={styles.attentionNotice}>
+              <BearScene scene="duplicate" />
               <strong>{tr('发现可能重复的记录')}</strong>
               {reviewDraft.matches.map(m => (
                 <p key={m.record.id}>
@@ -579,22 +638,26 @@ export function QuickEntry({
               <strong>
                 {tr(category !== categorySuggestion.category ? '已采用你的修正' : '个人分类习惯')}
               </strong>
-              <span>
-                {tr(
-                  (
-                    {
-                      template: '常用一笔',
-                      route: '相同路线',
-                      merchant_context: '相同商家与商品',
-                      merchant: '相同商家',
-                      context: '相似商品',
-                    } as Record<string, string>
-                  )[categorySuggestion.basis],
-                )}{' '}
-                · {tr('匹配度')} {Math.round(categorySuggestion.confidence * 100)}% ·{' '}
-                {categorySuggestion.evidenceCount}
-                {tr('条个人记录')}
-              </span>
+              {categorySuggestion.basis === 'rule' ? (
+                <span>{tr('自定义商家规则')}</span>
+              ) : (
+                <span>
+                  {tr(
+                    (
+                      {
+                        template: '常用一笔',
+                        route: '相同路线',
+                        merchant_context: '相同商家与商品',
+                        merchant: '相同商家',
+                        context: '相似商品',
+                      } as Record<string, string>
+                    )[categorySuggestion.basis],
+                  )}{' '}
+                  · {tr('匹配度')} {Math.round(categorySuggestion.confidence * 100)}% ·{' '}
+                  {categorySuggestion.evidenceCount}
+                  {tr('条个人记录')}
+                </span>
+              )}
               <small>
                 {tr(
                   category !== categorySuggestion.category
@@ -607,7 +670,7 @@ export function QuickEntry({
         </div>
       )}
       {draftAction === 'skip' || draftAction === 'merge' ? null : (
-        <div className={styles.columns}>
+        <div className={styles.columns} data-compact={compact || undefined}>
           <div className={styles.core}>
             <Segmented
               className={styles.types}
@@ -658,51 +721,75 @@ export function QuickEntry({
                 )}
               </p>
             )}
-            <label className={styles.amount}>
-              {kind === 'refund'
-                ? tr('实际退回多少钱？')
-                : kind === 'income'
-                  ? tr('收到多少钱？')
-                  : tr('这一笔多少钱？')}
-              {badge('amount')}
-              <div>
-                <span>{currencySymbol()}</span>
-                <Input
-                  aria-label={tr('金额（元）')}
-                  inputMode="decimal"
-                  placeholder={reviewDraft ? tr('请补充金额') : '0.00'}
-                  value={amount}
-                  required
-                  disabled={busy}
-                  onChange={e => {
-                    mark('amount');
-                    setAmount(e.target.value);
-                  }}
-                  autoComplete="off"
-                />
-              </div>
-            </label>
-            <Field
-              label={
-                <>
-                  {tr('账目标题')} {badge('title')}
-                </>
-              }
-            >
-              {props => (
-                <Input
-                  {...props}
-                  aria-label={tr('账目标题')}
-                  value={title}
-                  maxLength={80}
-                  placeholder={payee || tr('例如：盒马购物、七鲜买菜、店名 · 晚餐')}
-                  onChange={e => {
-                    mark('title');
-                    setTitle(e.target.value);
-                  }}
-                />
-              )}
-            </Field>
+            <EntryAmount
+              kind={kind}
+              badge={badge('amount')}
+              review={!!reviewDraft}
+              canSimplify={canSimplify}
+              simple={simple}
+              setSimple={setSimple}
+              busy={busy}
+              amount={amount}
+              canSubmit={!initial && !reviewDraft && !!account}
+              disabled={busy || recognizing || photoBusy || !activityLoaded}
+              onChange={v => {
+                mark('amount');
+                setAmount(v);
+              }}
+            />
+            {!reviewDraft && !initial && !compact && (
+              <ForeignFields
+                value={foreign}
+                change={setForeign}
+                apply={cents => {
+                  mark('amount');
+                  setAmount((cents / 100).toFixed(2));
+                }}
+              />
+            )}
+            {last && !compact && (
+              <Button
+                className={styles.repeat}
+                variant="ghost"
+                disabled={busy}
+                onClick={() => {
+                  setTitle(last.title || '');
+                  setPayee(last.payee);
+                  setCategory(last.category);
+                  setAccount(last.account_id);
+                  setAmount((last.amount / 100).toFixed(2));
+                  setChanged(new Set(['title', 'payee', 'category', 'accountId', 'amount']));
+                }}
+              >
+                {tr('再记一笔 {0} · {1}', [
+                  last.title || last.payee || last.category,
+                  formatMoney(last.amount),
+                ])}
+              </Button>
+            )}
+            {!compact && (
+              <Field
+                label={
+                  <>
+                    {tr('账目标题')} {badge('title')}
+                  </>
+                }
+              >
+                {props => (
+                  <Input
+                    {...props}
+                    aria-label={tr('账目标题')}
+                    value={title}
+                    maxLength={80}
+                    placeholder={payee || tr('例如：盒马购物、七鲜买菜、店名 · 晚餐')}
+                    onChange={e => {
+                      mark('title');
+                      setTitle(e.target.value);
+                    }}
+                  />
+                )}
+              </Field>
+            )}
             {scene.purchaseGroup && (
               <p className={styles.muted}>
                 {tr('已关联历史同款，可在全局搜索中查看同款购买。')}
@@ -765,54 +852,79 @@ export function QuickEntry({
                     }))}
                 />
               </label>
-              <div className={styles.when}>
-                {' '}
-                <label>
-                  {kind === 'refund' ? tr('退款到账日') : tr('交易日期')}
-                  {badge('date')}
-                  <DateField
-                    type="date"
-                    required
-                    value={date}
-                    onChange={value => {
-                      mark('date');
-                      setDate(value);
-                    }}
-                  />
-                </label>
-                <label>
-                  {tr('交易时间（选填）')}
-                  {badge('occurredAt')}
-                  <input
-                    type="time"
-                    step="1"
-                    value={normalizeTransactionTime(occurredAt)}
-                    onChange={e => {
-                      mark('occurredAt');
-                      setOccurredAt(e.target.value);
-                    }}
-                  />
-                </label>
-              </div>
-              <label>
-                {tr('记入账本')}
-                <VisualSelect
-                  label={tr('记入账本')}
-                  value={destination}
-                  disabled={busy}
-                  onChange={next => {
-                    setDestination(next);
-                    if (kind === 'refund') setRefund('');
-                  }}
-                  options={books
-                    .filter(b => b.role !== 'viewer')
-                    .map(b => ({
-                      value: b.id,
-                      label: b.name + ' · ' + tr(b.kind === 'shared' ? '共享账本' : '个人账本'),
-                      icon: b.icon,
-                    }))}
-                />
-              </label>
+              {!compact && (
+                <>
+                  <div className={styles.when}>
+                    {' '}
+                    <label>
+                      {kind === 'refund' ? tr('退款到账日') : tr('交易日期')}
+                      {badge('date')}
+                      <DateField
+                        type="date"
+                        required
+                        value={date}
+                        onChange={value => {
+                          mark('date');
+                          setDate(value);
+                        }}
+                      />
+                    </label>
+                    <label>
+                      {tr('交易时间（选填）')}
+                      {badge('occurredAt')}
+                      <input
+                        type="time"
+                        step="1"
+                        value={normalizeTransactionTime(occurredAt)}
+                        onChange={e => {
+                          mark('occurredAt');
+                          setOccurredAt(e.target.value);
+                        }}
+                      />
+                    </label>
+                  </div>
+                  <div className={styles.days} role="group" aria-label={tr('快捷日期')}>
+                    {['今天', '昨天', '前天'].map((label, i) => {
+                      const day = new Date(recordingDate() + 'T00:00:00Z');
+                      day.setUTCDate(day.getUTCDate() - i);
+                      const value = day.toISOString().slice(0, 10);
+                      return (
+                        <Button
+                          size="sm"
+                          key={label}
+                          disabled={busy}
+                          aria-pressed={date === value}
+                          onClick={() => {
+                            mark('date');
+                            setDate(value);
+                          }}
+                        >
+                          {tr(label)}
+                        </Button>
+                      );
+                    })}
+                  </div>
+                  <label>
+                    {tr('记入账本')}
+                    <VisualSelect
+                      label={tr('记入账本')}
+                      value={destination}
+                      disabled={busy}
+                      onChange={next => {
+                        setDestination(next);
+                        if (kind === 'refund') setRefund('');
+                      }}
+                      options={books
+                        .filter(b => b.role !== 'viewer')
+                        .map(b => ({
+                          value: b.id,
+                          label: b.name + ' · ' + tr(b.kind === 'shared' ? '共享账本' : '个人账本'),
+                          icon: b.icon,
+                        }))}
+                    />
+                  </label>
+                </>
+              )}
               {kind === 'transfer' && (
                 <label>
                   {repaying ? tr('要还款的信用账户') : tr('转入账户')}
@@ -853,7 +965,8 @@ export function QuickEntry({
                   onAmountChange={cents => setAmount(String(cents / 100))}
                 />
               )}
-              {kind === 'expense' &&
+              {!compact &&
+                kind === 'expense' &&
                 (!initial || (claimInfo?.canInvite && claimInfo.claim?.status !== 'accepted')) && (
                   <ClaimRecipientSelect
                     familyId={accounts.find(a => a.id === account)?.family_id}
@@ -899,7 +1012,7 @@ export function QuickEntry({
               </p>
             )}
           </div>
-          <div className={styles.extras}>
+          <div hidden={compact} className={styles.extras}>
             <div className={styles.extrasHead}>
               <strong>{tr('补充信息')}</strong>
               <small>{tr('都可以不填；需要时点开一项')}</small>
@@ -1146,6 +1259,11 @@ export function QuickEntry({
               ))}
           </div>
         </div>
+      )}
+      {compact && (
+        <span className={styles.context}>
+          {books.find(b => b.id === book)?.name} · {date}
+        </span>
       )}
       {!openExtras.has('items') && !!attachmentIds.length && (
         <label className={styles.check}>

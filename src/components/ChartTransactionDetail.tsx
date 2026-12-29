@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { Button, ListRow, Money } from '@/ui';
 import s from './ChartTransactionDetail.module.css';
 import { ExpenseClaimRecord } from './ExpenseClaims';
@@ -24,6 +25,7 @@ export function ChartTransactionDetail({
   onOpenProject?: () => void;
   onOpenSchedule?: () => void;
 }) {
+  const mask = useMask();
   const { t, locale } = useI18n();
   if (row.cost_row_key)
     return (
@@ -76,7 +78,7 @@ export function ChartTransactionDetail({
       type: row.account_type,
       holder: row.account_holder,
       institution: row.account_institution,
-      suffix: row.account_suffix,
+      suffix: mask(row.account_suffix),
       ownership: row.account_ownership,
     },
     locale,
@@ -100,7 +102,9 @@ export function ChartTransactionDetail({
           ? [
               [
                 '转入账户',
-                row.target_account ? accountLabel(row.target_account, locale) : row.target_name,
+                row.target_account
+                  ? accountLabel({ ...row.target_account, suffix: mask(row.target_account.suffix) }, locale)
+                  : row.target_name,
               ] as [string, unknown],
             ]
           : []),
@@ -112,15 +116,15 @@ export function ChartTransactionDetail({
         ['商家', row.payee],
         ['平台', row.platform],
         ['商品摘要', row.product],
-        ['订单号', row.order_id],
-        ['流水号', row.external_id],
+        ['订单号', mask(row.order_id)],
+        ['流水号', mask(row.external_id)],
         ['关联原消费编号', row.refund_of],
       ],
     ],
     [
       '记录信息',
       [
-        ['记录人', row.creator_name],
+        ['记录人', mask(row.creator_name)],
         ['创建时间', displayTimestamp(row.created_at)],
         ['最后修改时间', displayTimestamp(row.updated_at)],
       ],

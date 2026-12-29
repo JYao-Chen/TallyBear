@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { hasItemCategories, categoryAmounts } from '@/lib/item-categories';
 import { deployment } from '@/lib/deployment';
 import { getLocale } from '@/lib/i18n';
@@ -8,7 +9,9 @@ import { AccountIcon, CategoryIcon, TransferIcon } from './VisualSelect';
 import { ChevronRight } from 'lucide-react';
 import type { LedgerRow } from '@/lib/ledger-types';
 import s from './TransactionList.module.css';
-import type { ReactNode } from 'react';
+import { useContext, type ReactNode } from 'react';
+import { EntryMenuContext } from './EntryDetailContext';
+import { useEntryGestures } from '@/features/records/QuickActions';
 const yuan = (n: number) =>
   new Intl.NumberFormat(getLocale(), { style: 'currency', currency: deployment().currency }).format(n / 100);
 
@@ -55,16 +58,25 @@ export function TransactionRow({
   meta,
   value,
   onClick,
+  onActions,
 }: {
   title: string;
   icon: ReactNode;
   meta: ReactNode;
   value: ReactNode;
   onClick: () => void;
+  onActions?: () => void;
 }) {
   const { t: tr } = useI18n();
   return (
-    <button type="button" className={s.row} onClick={onClick} aria-label={tr('查看{0}详情', [title])}>
+    <button
+      type="button"
+      {...useEntryGestures(onActions)}
+      data-gestures={!!onActions || undefined}
+      className={s.row}
+      onClick={onClick}
+      aria-label={tr('查看{0}详情', [title])}
+    >
       <span className={s.icon} aria-hidden>
         {icon}
       </span>
@@ -86,6 +98,7 @@ export function TransactionList({
   selection,
   onToggle,
   grouped = true,
+  daily,
 }: {
   rows: LedgerRow[];
   onSelect: (row: LedgerRow) => void;
@@ -95,8 +108,12 @@ export function TransactionList({
   onToggle?: (id: string) => void;
   /** Group by day with daily totals (rows must be date-sorted). */
   grouped?: boolean;
+  daily?: { date: string; expense: number; income: number }[];
 }) {
   const { t: tr, locale } = useI18n();
+  const mask = useMask();
+  const menu = useContext(EntryMenuContext);
+  const totals = new Map(daily?.map(d => [d.date, d]));
   const name = (r: LedgerRow) => r.title || r.payee || r.product || r.category;
   const row = (r: LedgerRow) => {
     const v = signed(r);
@@ -112,6 +129,9 @@ export function TransactionList({
         )}
         <TransactionRow
           title={name(r)}
+          onActions={
+            menu && !selection && !r.cost_row_key && !r.family_movement_id ? () => menu(r) : undefined
+          }
           onClick={() => onSelect(r)}
           icon={r.kind === 'transfer' ? <TransferIcon /> : <CategoryIcon name={r.category} size={36} />}
           meta={
@@ -124,11 +144,14 @@ export function TransactionList({
                     type: r.account_type,
                     holder: r.account_holder,
                     institution: r.account_institution,
-                    suffix: r.account_suffix,
+                    suffix: mask(r.account_suffix),
                     ownership: r.account_ownership,
                   })}
               {r.kind === 'transfer' && r.target_name
-                ? ' → ' + (r.target_account ? accountLabel(r.target_account) : r.target_name)
+                ? ' → ' +
+                  (r.target_account
+                    ? accountLabel({ ...r.target_account, suffix: mask(r.target_account.suffix) })
+                    : r.target_name)
                 : ''}
               {' · '}
               {hasItemCategories(r.line_items || [])
@@ -136,7 +159,7 @@ export function TransactionList({
                     .map(p => p.category)
                     .join('、')
                 : r.category}
-              {showBook && r.book_name ? ' · ' + r.book_name : shared ? ' · ' + r.creator_name : ''}
+              {showBook && r.book_name ? ' · ' + r.book_name : shared ? ' · ' + mask(r.creator_name) : ''}
               {r.line_items?.length ? ' · ' + r.line_items.length + tr('项明细') : ''}
               {!grouped ? ' · ' + r.date : ''}
               {r.family_movement_id && (
@@ -188,6 +211,7 @@ export function TransactionList({
   return (
     <div className={s.list}>
       {groupByDay(rows).map(g => {
+        const total = totals.get(g.date);
         const label = dayLabel(g.date, locale, tr);
         return (
           <section className={s.group} key={g.date + g.rows[0].id} aria-label={g.date}>
@@ -197,15 +221,32 @@ export function TransactionList({
                 {typeof label === 'string' ? '' : (label.relative ? label.day + ' ' : '') + label.weekday}
               </span>
               <span className={s.groupTotals}>
-                {g.expense > 0 && (
-                  <span>
-                    {tr('支出')} {yuan(g.expense)}
-                  </span>
-                )}
-                {g.income > 0 && (
-                  <span>
-                    {tr('收入')} {yuan(g.income)}
-                  </span>
+                {total ? (
+                  <>
+                    {!!total.expense && (
+                      <span>
+                        {tr('净支出')} {yuan(total.expense)}
+                      </span>
+                    )}
+                    {!!total.income && (
+                      <span>
+                        {tr('收入')} {yuan(total.income)}
+                      </span>
+                    )}
+                  </>
+                ) : (
+                  <>
+                    {g.expense > 0 && (
+                      <span>
+                        {tr('支出')} {yuan(g.expense)}
+                      </span>
+                    )}
+                    {g.income > 0 && (
+                      <span>
+                        {tr('收入')} {yuan(g.income)}
+                      </span>
+                    )}
+                  </>
                 )}
               </span>
             </header>

@@ -51,14 +51,24 @@ export type LedgerRow = {
   creator_name: string;
   version: number;
 };
+export type ReportGroup = {
+  dimension: string;
+  name: string;
+  expense: number;
+  income: number;
+  purchases: number;
+  gross: number;
+};
 export type LedgerReport = {
+  groups?: ReportGroup[];
   familyContribution?: number;
   excludedCosts?: string[];
   basis?: string;
   rows: LedgerRow[];
   totals: { count: number; income: number; expense: number; refund: number };
   categories: { name: string; value: number }[];
-  daily: { date: string; income: number; expense: number }[];
+  patterns?: import('./spending-patterns').SpendingPatterns;
+  daily: { date: string; income: number; expense: number; count?: number }[];
 };
 export function monthRange(month: string) {
   const [year, m] = month.split('-').map(Number);

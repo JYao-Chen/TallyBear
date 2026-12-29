@@ -99,3 +99,12 @@
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
 }
+.pace {grid-column:1/-1;display:grid;gap:8px;text-align:start;font-size:var(--text-md);}
+.pace div,.pace label {display:flex;justify-content:space-between;align-items:center;gap:8px;flex-wrap:wrap;}
+.pace summary {cursor:pointer;min-height:44px;align-content:center;color:var(--accent);font-weight:600;}
+.pace p {color:var(--expense);font-weight:600;margin:0;}
+.pace input {max-width:150px;text-align:end;}
+.pace details {background:var(--surface-sunk);padding-inline:12px;border-radius:var(--radius-control);}
+.pace details[open]{padding-bottom:12px;}
+.pace details div {margin-top:8px;}
+.summary>div>span {white-space:normal;overflow-wrap:anywhere;}

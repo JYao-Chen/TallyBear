@@ -152,3 +152,10 @@
     display: none;
   }
 }
+.books {display:grid;gap:14px;font-size:var(--text-md);overflow-wrap:anywhere;}
+.scope {display:inline-flex;gap:5px;align-items:center;padding:6px 8px;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:var(--radius-pill);font-size:var(--text-sm);min-height:36px;white-space:nowrap;}
+.scope[data-limited],.books button[aria-pressed='true']{background:var(--accent-soft);color:var(--accent);border-color:var(--accent);}
+.financeComposer {container-type:inline-size;}
+.composerToolsLeft {flex-wrap:wrap;}
+@container(max-width:465px){.composerToggle.composerToggle span{display:none;}.composerToggle.composerToggle{padding-inline:8px;}.scope{padding-inline:7px;}.composerIcon,.composerOptions summary{width:36px;}.composerToolsLeft{gap:2px;}}
+@container(max-width:302px){.scope span{display:none;}.scope{min-width:36px;justify-content:center;}}

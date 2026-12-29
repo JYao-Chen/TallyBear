@@ -36,3 +36,7 @@
   word-break: keep-all;
   overflow-wrap: anywhere;
 }
+.detect {display:grid;gap:8px;justify-items:start;padding-block:12px;}
+.detect article {display:flex;flex-wrap:wrap;gap:12px;align-items:center;padding:12px 0;border-bottom:1px solid var(--line);font-size:var(--text-sm);}
+.detect article>div {display:flex;gap:8px;flex-wrap:wrap;}
+.detect article>span {color:var(--expense);}

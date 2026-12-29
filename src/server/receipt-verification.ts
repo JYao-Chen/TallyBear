@@ -1,3 +1,4 @@
+import { mergedMarks } from '@/lib/receipt-marks';
 import { verifyItemTotal, type LineItem } from '@/lib/line-items';
 type Order = {
   kind: string;
@@ -53,7 +54,8 @@ export async function verifyAndRepair<T extends Order>(
       const candidate = matches[0];
       if (verifyItemTotal(candidate.lineItems, entry.amount).status !== 'verified') return entry;
       repaired++;
-      return { ...entry, lineItems: candidate.lineItems };
+      const updated = { ...entry, lineItems: candidate.lineItems };
+      return { ...updated, ...mergedMarks(updated, [entry, candidate]) };
     });
   }
   const unresolved = result.filter(failed).length;

@@ -1,3 +1,4 @@
+import { fxSchema } from '@/lib/entry-records';
 import { itemCategoryError } from '@/lib/item-categories';
 import { recordingDate } from '@/lib/entry-time';
 import { z } from 'zod';
@@ -5,6 +6,7 @@ import { details } from './intake';
 export const entry = z
   .object({
     ...details,
+    foreign: fxSchema.optional().nullable(),
     claimRecipientId: z.string().uuid().nullable().optional(),
     id: z.string().uuid(),
     activityId: z.string().uuid().nullable().optional(),

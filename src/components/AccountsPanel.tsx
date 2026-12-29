@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { FormSelect } from './FormSelect';
 import { Button, Card, Field, Input, Sheet, Money, Stat, ListRow, ConfirmDialog, EmptyState } from '@/ui';
 import styles from './AccountsPanel.module.css';
@@ -14,6 +15,9 @@ import { ReportPeriodPicker } from './ReportPeriodPicker';
 import { WalletFundsPanel } from './WalletFundsPanel';
 import { TransactionList } from './TransactionList';
 
+import { CreditSchedule } from '@/features/planning/CreditSchedule';
+import { SavingGoals } from '@/features/planning/SavingGoals';
+import { CashForecast } from './CashForecast';
 import { accountTypes, accountLabel, type WalletOwnership, type AccountType } from '@/lib/accounts';
 import { AccountStatistics } from './AccountStatistics';
 import { VisualSelect, AccountIcon } from './VisualSelect';
@@ -41,6 +45,7 @@ const yuan = (n: number) =>
   new Intl.NumberFormat(getLocale(), { style: 'currency', currency: deployment().currency }).format(n / 100);
 const signedCents = (s: string) => (s.startsWith('-') ? -amountToCents(s.slice(1)) : amountToCents(s));
 export function AccountsPanel({
+  remoteRevision = 0,
   book,
   books,
   month,
@@ -49,10 +54,12 @@ export function AccountsPanel({
 }: {
   book: string;
   books?: readonly { id: string }[];
+  remoteRevision?: number;
   month: string;
   onSelect?: (row: LedgerRow) => void;
   onChanged: () => Promise<void>;
 }) {
+  const mask = useMask();
   const { t: tr, locale } = useI18n();
   const [loading, setLoading] = useState(true);
   const [allAccounts, setAccounts] = useState<Account[]>([]),
@@ -90,7 +97,7 @@ export function AccountsPanel({
       .then(r => r.json())
       .then(d => setFamilies(d.items || []))
       .catch(e => setError(e.message));
-  }, []);
+  }, [remoteRevision]);
 
   const historyAccount = useRef('');
   const [mergeTarget, setMergeTarget] = useState(''),
@@ -122,7 +129,7 @@ export function AccountsPanel({
         a => a.id !== selected.id && !a.archived && (a.family_id || 'personal') === formScope,
       )
     : [];
-  const visible = allAccounts.filter(a => showArchived || !a.archived);
+  const visible = accounts.filter(a => showArchived || !a.archived);
   const total = accounts.reduce((n, a) => n + a.balance, 0);
   const assets = accounts.reduce((n, a) => n + Math.max(0, a.balance), 0);
   const groups = [
@@ -209,6 +216,7 @@ export function AccountsPanel({
                 )}
               </Card>
             )}
+            {!loading && !error && scope === 'personal' && <CashForecast revision={allAccounts} />}
             <Card className={shared.panel}>
               <div className={shared.heading}>
                 <h2>{tr('资金钱包')}</h2>
@@ -250,9 +258,8 @@ export function AccountsPanel({
                           }
                           title={accountLabel({ ...a, suffix: '' }, locale)}
                           meta={[
-                            a.suffix && tr('尾号 {0}', [a.suffix]),
+                            a.suffix && tr('尾号 {0}', [mask(a.suffix)]),
                             a.archived && tr('已归档 · 历史流水保留'),
-                            a.type === 'credit' && tr('账单日未记录'),
                           ]
                             .filter(Boolean)
                             .join(' · ')}
@@ -278,12 +285,17 @@ export function AccountsPanel({
               {!loading && !error && !visible.length && (
                 <EmptyState title={tr('还没有可用账户，添加或恢复一个账户即可开始记账。')} />
               )}
-              {allAccounts.some(a => a.archived) && (
+              {accounts.some(a => a.archived) && (
                 <Button variant="ghost" onClick={() => setShowArchived(s => !s)}>
                   {showArchived ? tr('隐藏已归档账户') : tr('查看已归档账户')}
                 </Button>
               )}
             </Card>
+            <SavingGoals
+              key={scope}
+              revision={allAccounts}
+              family={scope === 'personal' ? undefined : scope}
+            />
           </>
         )}
       </AccountStatistics>
@@ -595,6 +607,12 @@ export function AccountsPanel({
                   <small>{tr('当前余额')}</small>
                   <strong>{yuan(selected.balance)}</strong>
                 </div>
+                {selected.type === 'credit' && selected.owner_id && !selected.archived && (
+                  <CreditSchedule
+                    account={selected.id}
+                    onChange={() => void reload().catch(e => setError(e.message))}
+                  />
+                )}
                 <ListRow title={tr('期初余额')} end={yuan(selected.opening)} />
                 <ListRow title={tr('账户状态')} end={selected.archived ? tr('已归档') : tr('使用中')} />
                 {canWrite && (

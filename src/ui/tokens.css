@@ -99,3 +99,53 @@ html[data-theme='minimal'] {
   outline: 2px solid var(--focus);
   outline-offset: 2px;
 }
+
+html[data-mode='dark'] {
+  color-scheme: dark;
+  --paper:#191a1d;
+  --surface:#242429;
+  --surface-sunk:#202025;
+  --line:#403d46;
+  --line-strong:#625b68;
+  --ink:#f7f0ef;
+  --muted:#c9bcc5;
+  --accent:#e5bad2;
+  --accent-ink:#301a2c;
+  --accent-soft:#463443;
+  --expense:#ffabb4;
+  --expense-soft:#4c2a35;
+  --income:#99d7ad;
+  --income-soft:#193d34;
+  --attention:#f2cc8b;
+  --attention-soft:#443622;
+  --highlight:#794968;
+  --danger:#ffb3a9;
+  --chart-1:#d3a1cb;
+  --chart-2:#94c7c8;
+  --chart-3:#d7a580;
+  --chart-4:#adca9e;
+  --chart-5:#e598ab;
+  --chart-6:#a6b7e6;
+  --chart-7:#ddca98;
+  --chart-8:#bcade2;
+}
+html[data-mode='dark'][data-theme='minimal'] {
+  --surface:#21282a;
+  --surface-sunk:#1c2225;
+  --line:#3b494e;
+  --line-strong:#55686c;
+  --ink:#f1f5f5;
+  --muted:#b9c6c9;
+  --accent:#add5df;
+  --accent-ink:#182b33;
+  --accent-soft:#304149;
+  --highlight:#295159;
+}
+html[data-mode='dark'] body {background:var(--paper);color:var(--ink);}
+html[data-mode='dark'] input,html[data-mode='dark'] textarea,html[data-mode='dark'] select {color-scheme:dark;}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important;scroll-behavior:auto!important;}
+}
+html[data-motion='reduce'] *, html[data-motion='reduce'] *::before,html[data-motion='reduce'] *::after {
+  animation-duration:0.01ms!important;animation-iteration-count:1!important;transition-duration:0.01ms!important;scroll-behavior:auto!important;
+}

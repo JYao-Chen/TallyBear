@@ -1,6 +1,6 @@
 'use client';
 import { FormSelect } from './FormSelect';
-import { Button, Card, Field, Input, Sheet, Money } from '@/ui';
+import { Button, Card, Field, Input, Sheet, Money, Segmented } from '@/ui';
 import styles from './WalletFundsPanel.module.css';
 import shared from './WorkspacePlans.module.css';
 import { WalletEntryActions } from './WalletEntryActions';
@@ -12,7 +12,7 @@ import { useI18n } from './LanguageProvider';
 import { FinanceChart } from './InteractiveFinanceChart';
 import { accountLabel, type AccountIdentity } from '@/lib/accounts';
 import { deployment } from '@/lib/deployment';
-import type { FundsData, FundRow } from '@/lib/wallet-funds';
+import { balanceHistory, type FundsData, type FundRow } from '@/lib/wallet-funds';
 export function WalletFundsPanel({
   from,
   to,
@@ -28,6 +28,7 @@ export function WalletFundsPanel({
   revision: unknown;
   onChanged?: () => void | Promise<void>;
 }) {
+  const [trend, setTrend] = useState<'flow' | 'cash' | 'balance'>('flow');
   const [entryRevision, setEntryRevision] = useState(0);
   const [choice, setAccount] = useState('all'),
     [accounts, setAccounts] = useState<
@@ -283,6 +284,56 @@ export function WalletFundsPanel({
               '期末现金 = 期初现金 + 现金净变化 + 现金校准。信用消费只增加欠款，还款才计现金流出；自有现金钱包互转抵消。',
             )}
           </p>
+          <details className={styles.worth}>
+            <summary>
+              {tr('净资产变化')} <Money value={s.balanceChange} tone="signed" />
+            </summary>
+            <div className={styles.worthGrid}>
+              <span></span>
+              <strong>{tr('期初')}</strong>
+              <strong>{tr('期末')}</strong>
+              {(
+                [
+                  [tr('资产'), s.openingAssets, s.closingAssets],
+                  [tr('负债'), s.openingDebts, s.closingDebts],
+                  [tr('净值'), s.openingBalance, s.closingBalance],
+                ] as const
+              ).map(([name, opening, closing]) => (
+                <div key={name}>
+                  <span>{name}</span>
+                  <Money value={opening} />
+                  <Money value={closing} />
+                </div>
+              ))}
+            </div>
+            <dl className={styles.fundsBreakdown}>
+              {Object.entries(s.effects).map(
+                ([key, value]) =>
+                  value !== 0 && (
+                    <div key={key}>
+                      <dt>
+                        {tr(
+                          (
+                            {
+                              income: '收入',
+                              expense: '消费支出',
+                              refund: '退款',
+                              transfer: '转账往来',
+                              contribution: '家庭缴款',
+                              adjustment: '余额校准',
+                            } as Record<string, string>
+                          )[key],
+                        )}
+                      </dt>
+                      <dd>
+                        <Money value={value} tone="signed" />
+                      </dd>
+                    </div>
+                  ),
+              )}
+            </dl>
+            {s.internalTransfer > 0 && <p>{tr('本人钱包之间的转账与还款抵消，对净值无影响。')}</p>}
+          </details>
           <div className={styles.fundsCharts}>
             <FinanceChart
               valueLabel={tr('资金流出')}
@@ -300,19 +351,42 @@ export function WalletFundsPanel({
                 ].filter(d => d.value > 0),
               }}
             />
-            <FinanceChart
-              onSelect={openDay}
-              valueLabel={tr('现金净变化')}
-              chart={{
-                id: 'wallet-net-flow',
-                title: tr('每日资金净变化'),
-                type: 'bar',
-                from,
-                to,
-                unit: deployment().currency,
-                data: data.daily.map(d => ({ name: d.date, value: (d.inflow - d.outflow) / 100 })),
-              }}
-            />
+            <div className={styles.trend}>
+              <Segmented
+                value={trend}
+                onChange={setTrend}
+                label={tr('钱包趋势')}
+                options={[
+                  { value: 'flow', label: tr('现金净变化') },
+                  { value: 'cash', label: tr('现金余额') },
+                  { value: 'balance', label: tr('账面净值') },
+                ]}
+              />
+              <FinanceChart
+                key={trend}
+                onSelect={openDay}
+                levelSeries={trend !== 'flow'}
+                valueLabel={tr(trend === 'flow' ? '现金净变化' : trend === 'cash' ? '现金余额' : '账面净值')}
+                chart={{
+                  id: 'wallet-' + trend,
+                  title: tr(
+                    trend === 'flow'
+                      ? '每日资金净变化'
+                      : trend === 'cash'
+                        ? '交易日末现金余额'
+                        : '交易日末账面净值',
+                  ),
+                  type: trend === 'flow' ? 'bar' : 'line',
+                  from,
+                  to,
+                  unit: deployment().currency,
+                  data:
+                    trend === 'flow'
+                      ? data.daily.map(d => ({ name: d.date, value: (d.inflow - d.outflow) / 100 }))
+                      : balanceHistory(data, trend === 'cash'),
+                }}
+              />
+            </div>
           </div>
           <div className={styles.fundsListHeading}>
             <h3>{tr('资金明细')}</h3>
@@ -344,6 +418,7 @@ export function WalletFundsPanel({
             ['in', '资金流入'],
             ['out', '资金流出'],
             ['transfer', '转账往来'],
+            ['contribution', '家庭缴款'],
             ['repayment', '信用账户还款'],
             ['internal', '自有钱包互转'],
             ['adjustment', '余额校准'],

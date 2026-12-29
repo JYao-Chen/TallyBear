@@ -1,4 +1,4 @@
-import type { EntryScene } from './entry-scene';
+import { hasScene, type EntryScene } from './entry-scene';
 import { recordingDate, validEntryDate } from './entry-time';
 type ManualDraft = {
   date?: string;
@@ -17,8 +17,8 @@ type ManualDraft = {
   attachmentIds?: string[];
 };
 // Empty saved forms contain defaults, not an unfinished transaction. Do not carry their old date into a new entry.
-export function manualEntryDate(draft?: ManualDraft, today = recordingDate()) {
-  const pending =
+export function hasManualDraft(draft?: ManualDraft) {
+  return (
     !!draft &&
     (Number(draft.amount) > 0 ||
       [
@@ -30,14 +30,11 @@ export function manualEntryDate(draft?: ManualDraft, today = recordingDate()) {
         draft.externalId,
         draft.platform,
         draft.refundOf,
-      ].some(v => !!v?.trim()) ||
+      ].some(v => typeof v === 'string' && !!v.trim()) ||
       [draft.lineItems, draft.photoIds, draft.attachmentIds].some(v => !!v?.length) ||
-      Object.entries(draft.scene || {}).some(
-        ([key, value]) =>
-          typeof value === 'string' &&
-          !!value.trim() &&
-          !(key === 'type' && value === 'general') &&
-          !(key === 'diningMode' && value === 'unknown'),
-      ));
-  return pending && draft?.date && validEntryDate(draft.date) ? draft.date : today;
+      hasScene(draft.scene))
+  );
+}
+export function manualEntryDate(draft?: ManualDraft, today = recordingDate()) {
+  return hasManualDraft(draft) && draft?.date && validEntryDate(draft.date) ? draft.date : today;
 }

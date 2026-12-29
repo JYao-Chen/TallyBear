@@ -25,6 +25,7 @@ export async function askAssistant(
     throw new Error(data.error || '连接未完成，请重试');
   }
   if (!response.body) throw new Error('连接未返回内容');
+  if (typeof window !== 'undefined') window.dispatchEvent(new Event('tallybear:job'));
   let received = '',
     result: unknown,
     complete = false;

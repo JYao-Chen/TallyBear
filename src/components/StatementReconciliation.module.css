@@ -1,0 +1,12 @@
+.tabs { flex-wrap:wrap; width:100%; }
+.tabs button { flex:1 0 auto; }
+.comparison { border-top:1px solid var(--line); padding:16px 0; }
+.reason {display:flex; align-items:baseline; gap:8px; flex-wrap:wrap; margin-bottom:10px; font-size:var(--text-sm);}
+.reason strong { color:var(--accent); }
+.comparison table { width:100%; table-layout:fixed; border-collapse: collapse; font-size:var(--text-sm); font-variant-numeric:tabular-nums; }
+.comparison th,.comparison td { text-align:start; padding:7px; overflow-wrap:anywhere; vertical-align:top; }
+.comparison th:first-child { width:23%; }
+.comparison thead { background:var(--surface-sunk); }
+.comparison tbody tr:first-child { font-weight:700; }
+.diff { background:var(--attention-soft); color:var(--attention); }
+.diff th { box-shadow:inset 3px 0 var(--attention); }

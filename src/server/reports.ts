@@ -1,3 +1,4 @@
+import { spendingBucket, patternSql } from './domain/stats/patterns';
 import {
   consumptionRows,
   claimRecipient,
@@ -47,6 +48,8 @@ export function reportFilter(
       min: z.coerce.number().int().nonnegative().optional(),
       max: z.coerce.number().int().nonnegative().optional(),
       mode: z.enum(['contains', 'exact']).default('contains'),
+      profile: z.literal('spending').optional(),
+      compact: z.literal('1').optional(),
       offset: z.coerce.number().int().min(0).default(0),
       limit: z.coerce.number().int().min(1).max(200).default(50),
     })
@@ -62,6 +65,7 @@ export function reportFilter(
     values.push(input.kind);
     where += ' AND t.kind=$' + values.length;
   }
+  if (params.get('unlinked') === 'yes') where += " AND t.kind='refund' AND t.refund_of IS NULL";
   if (input.account !== 'all') {
     values.push(input.account);
     where += ' AND (t.account_id=$' + values.length + ' OR t.target_id=$' + values.length + ')';
@@ -95,6 +99,14 @@ export function reportFilter(
       categoryPredicate += ` AND (p->>'category')=$${values.length}`;
       where += ` AND EXISTS(SELECT 1 FROM jsonb_array_elements(${categoryPartsSql()}) p WHERE ${categoryPredicate})`;
     } else where += ` AND COALESCE(${field === 'account' ? 'a.name' : 't.' + field},'')=$${values.length}`;
+  }
+  if (params.has('bucket')) {
+    const field = z.enum(['hour', 'week', 'fixed', 'habit']).parse(params.get('bucket'));
+    const name = z.string().max(25).parse(params.get('bucketName'));
+    values.push(name);
+    const period =
+      useClassification && params.get('basis') !== 'cashflow' && params.get('scope') !== 'personal_wallet';
+    where += ` AND t.kind='expense' AND (${spendingBucket(field, 't', period)})=$${values.length}`;
   }
   if (input.creator) {
     values.push(input.creator);
@@ -176,7 +188,17 @@ async function reportResult(
     : projection;
   const rows = consumptionRows({ fields, joins, where, categoryPredicate, period: !!costs, owner });
   values.push(input.limit, input.offset);
-  const sql = `${source}, filtered AS MATERIALIZED (${rows}), page AS (SELECT * FROM filtered ORDER BY ${detailOrder(input.sort, 'matched_amount', 'id', true, '', !!costs)}${costs ? ',cost_row_key' : ''} LIMIT $${values.length - 1} OFFSET $${values.length}), categories AS (SELECT p->>'category' AS name,sum(${signedCategoryAmount})::bigint AS value FROM filtered CROSS JOIN LATERAL jsonb_array_elements(category_parts) p WHERE kind IN ('expense','refund') GROUP BY 1), daily_entries AS (SELECT f.kind,d.day::date AS date,${costs ? "CASE WHEN f.cost_row_key IS NOT NULL THEN (SELECT sum(floor((p->>'basis_amount')::numeric/(f.cost_basis_end-f.cost_basis_start))+CASE WHEN d.day::date-f.cost_basis_start<mod((p->>'basis_amount')::numeric,(f.cost_basis_end-f.cost_basis_start)::numeric) THEN 1 ELSE 0 END) FROM jsonb_array_elements(f.category_parts) p) ELSE f.matched_amount END" : 'f.matched_amount'} AS amount FROM filtered f CROSS JOIN LATERAL generate_series(f.date::timestamp,${costs ? 'COALESCE(f.cost_period_end-1,f.date)::timestamp' : 'f.date::timestamp'},interval '1 day') d(day)), daily AS (SELECT to_char(date,'YYYY-MM-DD') AS date,COALESCE(sum(amount) FILTER(WHERE kind='income'),0)::bigint AS income,COALESCE(sum(CASE WHEN kind='refund' THEN -amount ELSE amount END) FILTER(WHERE kind IN ('expense','refund')),0)::bigint AS expense FROM daily_entries GROUP BY date) SELECT json_build_object('accountingScope',(SELECT CASE WHEN personal THEN 'personal' ELSE 'consolidated' END FROM personal_scope),'rows',(SELECT COALESCE(json_agg(${publicPageRow}),'[]'::json) FROM page),'totals',(SELECT json_build_object('count',count(*),'income',COALESCE(sum(matched_amount) FILTER(WHERE kind='income'),0),'expense',COALESCE(sum(matched_amount) FILTER(WHERE kind='expense'),0),'refund',COALESCE(sum(matched_amount) FILTER(WHERE kind='refund'),0)) FROM filtered),'categories',(SELECT COALESCE(json_agg(categories ORDER BY value DESC),'[]'::json) FROM categories),'daily',(SELECT COALESCE(json_agg(daily ORDER BY date),'[]'::json) FROM daily),'groups',(SELECT COALESCE(json_agg(g),'[]'::json) FROM (SELECT dimension,name,sum(CASE WHEN kind='income' THEN matched_amount ELSE 0 END)::bigint AS income,sum(CASE WHEN kind='expense' THEN matched_amount WHEN kind='refund' THEN -matched_amount ELSE 0 END)::bigint AS expense FROM filtered CROSS JOIN LATERAL (VALUES ('payee',payee),('product',product),('account',COALESCE(account_name,'')),('platform',platform)) v(dimension,name) GROUP BY dimension,name UNION ALL SELECT 'category',p->>'category',sum(CASE WHEN kind='income' THEN (p->>'amount')::numeric ELSE 0 END)::bigint,sum(CASE WHEN kind='expense' THEN 1 WHEN kind='refund' THEN -1 ELSE 0 END*(p->>'amount')::numeric)::bigint FROM filtered CROSS JOIN LATERAL jsonb_array_elements(category_parts) p GROUP BY 2 ORDER BY dimension,expense DESC,name) g)) AS result`;
+  // The records page needs daily totals but not all merchant/product groups.
+  const groups = input.compact
+    ? ''
+    : `,'groups',(SELECT COALESCE(json_agg(g),'[]'::json) FROM (SELECT dimension,name,sum(CASE WHEN kind='income' THEN matched_amount ELSE 0 END)::bigint AS income,sum(CASE WHEN kind='expense' THEN matched_amount WHEN kind='refund' THEN -matched_amount ELSE 0 END)::bigint AS expense,
+  count(*) FILTER(WHERE kind='expense')::int AS purchases,
+  COALESCE(sum(matched_amount) FILTER(WHERE kind='expense'),0)::bigint AS gross
+  FROM filtered CROSS JOIN LATERAL (VALUES ('payee',payee),('product',product),('account',COALESCE(account_name,'')),('platform',platform)) v(dimension,name) GROUP BY dimension,name UNION ALL SELECT 'category',p->>'category',sum(CASE WHEN kind='income' THEN (p->>'amount')::numeric ELSE 0 END)::bigint,sum(CASE WHEN kind='expense' THEN 1 WHEN kind='refund' THEN -1 ELSE 0 END*(p->>'amount')::numeric)::bigint,
+  count(*) FILTER(WHERE kind='expense')::int,
+  COALESCE(sum((p->>'amount')::numeric) FILTER(WHERE kind='expense'),0)::bigint
+  FROM filtered CROSS JOIN LATERAL jsonb_array_elements(category_parts) p GROUP BY 2 ORDER BY dimension,expense DESC,name) g)`;
+  const sql = `${source}, filtered AS MATERIALIZED (${rows}), page AS (SELECT * FROM filtered ORDER BY ${detailOrder(input.sort, 'matched_amount', 'id', true, '', !!costs)}${costs ? ',cost_row_key' : ''} LIMIT $${values.length - 1} OFFSET $${values.length}), categories AS (SELECT p->>'category' AS name,sum(${signedCategoryAmount})::bigint AS value FROM filtered CROSS JOIN LATERAL jsonb_array_elements(category_parts) p WHERE kind IN ('expense','refund') GROUP BY 1), daily_entries AS (SELECT f.kind,d.day::date AS date,${costs ? "CASE WHEN f.cost_row_key IS NOT NULL THEN (SELECT sum(floor((p->>'basis_amount')::numeric/(f.cost_basis_end-f.cost_basis_start))+CASE WHEN d.day::date-f.cost_basis_start<mod((p->>'basis_amount')::numeric,(f.cost_basis_end-f.cost_basis_start)::numeric) THEN 1 ELSE 0 END) FROM jsonb_array_elements(f.category_parts) p) ELSE f.matched_amount END" : 'f.matched_amount'} AS amount FROM filtered f CROSS JOIN LATERAL generate_series(f.date::timestamp,${costs ? 'COALESCE(f.cost_period_end-1,f.date)::timestamp' : 'f.date::timestamp'},interval '1 day') d(day)), daily AS (SELECT to_char(date,'YYYY-MM-DD') AS date,count(*)::int AS count,COALESCE(sum(amount) FILTER(WHERE kind='income'),0)::bigint AS income,COALESCE(sum(CASE WHEN kind='refund' THEN -amount ELSE amount END) FILTER(WHERE kind IN ('expense','refund')),0)::bigint AS expense FROM daily_entries GROUP BY date) SELECT json_build_object(${input.profile ? patternSql(!!costs) : ''}'accountingScope',(SELECT CASE WHEN personal THEN 'personal' ELSE 'consolidated' END FROM personal_scope),'rows',(SELECT COALESCE(json_agg(${publicPageRow}),'[]'::json) FROM page),'totals',(SELECT json_build_object('count',count(*),'income',COALESCE(sum(matched_amount) FILTER(WHERE kind='income'),0),'expense',COALESCE(sum(matched_amount) FILTER(WHERE kind='expense'),0),'refund',COALESCE(sum(matched_amount) FILTER(WHERE kind='refund'),0)) FROM filtered),'categories',(SELECT COALESCE(json_agg(categories ORDER BY value DESC),'[]'::json) FROM categories),'daily',(SELECT COALESCE(json_agg(daily ORDER BY date),'[]'::json) FROM daily)${groups}) AS result`;
   // PostgreSQL overestimates the JSON and day expansions. Compiling this
   // interactive aggregate takes longer than executing it for a full month.
   const result = await transaction(async c => {
@@ -273,8 +295,31 @@ export async function familyOverview(user: string, params: URLSearchParams) {
   const categories = expenses
     .filter(r => !r.claimed)
     .map(r => ({ name: r.name as string, amount: Number(r.amount) }));
+  const due = (
+    await db.query<{ debtor: string; creditor: string; remaining: number; pending: number }>(
+      `WITH shares AS (
+       SELECT t.id,a.owner_id AS creditor,(part->>'userId')::uuid AS debtor,(part->>'amount')::bigint AS share
+       FROM family_expense_shares f JOIN transactions t ON t.id=f.transaction_id AND NOT t.deleted
+       JOIN books b ON b.id=t.book_id AND b.family_id=f.family_id
+       JOIN members access ON access.book_id=b.id AND access.user_id=$2
+       JOIN accounts a ON a.id=t.account_id AND a.owner_id=f.created_by
+       CROSS JOIN LATERAL jsonb_array_elements(f.shares) part
+       WHERE f.family_id=$1 AND t.kind='expense' AND a.owner_id<>(part->>'userId')::uuid
+       AND t.date BETWEEN $3 AND $4
+    ), amounts AS (
+       SELECT s.*,COALESCE(sum(v.amount),0) AS assigned,
+         COALESCE(sum(v.amount) FILTER (WHERE v.status='pending'),0) AS pending
+       FROM shares s LEFT JOIN family_movements v ON v.expense_id=s.id AND v.sender_id=s.debtor AND v.status<>'cancelled'
+       GROUP BY s.id,s.creditor,s.debtor,s.share
+    )
+    SELECT debtor,creditor,sum(greatest(share-assigned,0))::float8 AS remaining,sum(pending)::float8 AS pending
+    FROM amounts GROUP BY debtor,creditor HAVING sum(greatest(share-assigned,0)+pending)>0 ORDER BY remaining DESC,debtor,creditor`,
+      [familyId, user, from, to],
+    )
+  ).rows;
   const { summary } = await walletFunds(accounts, from, to);
   return {
+    due,
     contributions,
     categories,
     commonExpense: categories.reduce((n, c) => n + c.amount, 0),

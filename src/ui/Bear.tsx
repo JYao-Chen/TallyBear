@@ -14,14 +14,17 @@ export type BearPose =
   | 'walk'
   | 'welcome';
 
-/** The companion bear. Only in the bear theme, and only in the four places DESIGN-SYSTEM.md allows. */
 export function Bear({ pose = 'together', size = 64 }: { pose?: BearPose; size?: number }) {
-  const { theme } = useTheme();
+  const { theme, display, reduceMotion } = useTheme();
   if (theme === 'minimal') return null;
   return (
-    <picture className={s.bear} style={{ width: size, height: size }}>
-      <source media="(prefers-reduced-motion: reduce)" srcSet={`/characters/${pose}.png`} />
-      <img src={`/characters/${pose}.gif`} width={size} height={size} alt="" />
+    <picture className={s.bear + ' bear'} style={{ width: size, height: size }}>
+      <img
+        src={`/characters/${pose}.${display.still || reduceMotion ? 'png' : 'gif'}`}
+        width={size}
+        height={size}
+        alt=""
+      />
     </picture>
   );
 }

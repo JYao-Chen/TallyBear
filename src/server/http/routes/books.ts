@@ -15,12 +15,39 @@ import { Failure } from '@/server/auth';
 import { schedules } from '@/server/schedules';
 import { listCategories, changeCategory } from '@/server/categories';
 import { templates } from '@/server/templates';
-import { getDraft, saveDraft } from '@/server/drafts';
+import { getDraft, saveDraft, draftSummary } from '@/server/drafts';
 import { listAccounts } from '@/server/accounts';
 import { review } from '@/server/recognize';
 import { type Route, methods, imageJsonLimit, uuid, name } from '../handler';
 
 export const routes: Route[] = [
+  {
+    method: 'GET',
+    pattern: '/sync',
+    auth: 'user',
+    handler: async ({ query, user }) => {
+      const book = uuid.parse(query.get('book'));
+      const { rows } = await db.query(
+        `SELECT
+    (SELECT changed_at::text FROM workspace_updates WHERE scope='access' AND resource=$1) AS access,
+    (SELECT max(changed_at)::text FROM workspace_updates WHERE
+        (scope='user' AND resource=$1) OR
+        (scope='book' AND resource IN(SELECT book_id FROM members WHERE user_id=$1)) OR
+        (scope='wallet' AND resource IN(SELECT id FROM accounts WHERE owner_id=$1 OR family_id IN(SELECT family_id FROM family_members WHERE user_id=$1))) OR
+        (scope='family' AND resource IN(SELECT family_id FROM family_members WHERE user_id=$1))
+      ) AS data,
+    COALESCE((SELECT jsonb_object_agg(d.section,d.version) FROM entry_drafts d JOIN members m ON m.book_id=d.book_id AND m.user_id=d.user_id WHERE d.user_id=$1 AND d.book_id=$2),'{}'::jsonb) AS drafts`,
+        [user.id, book],
+      );
+      return NextResponse.json(rows[0], { headers: { 'Cache-Control': 'private, no-store' } });
+    },
+  },
+  {
+    method: 'GET',
+    pattern: '/draft-summary',
+    auth: 'user',
+    handler: async ({ user }) => NextResponse.json(await draftSummary(user.id)),
+  },
   {
     method: 'GET',
     pattern: '/books',
@@ -176,9 +203,12 @@ export const routes: Route[] = [
       const target = (await db.query('SELECT id FROM users WHERE username=$1', [b.username])).rows[0];
       if (!target) throw new Failure('账号不存在，请管理员先创建账号');
       if (target.id === u.id) throw new Failure('不能更改自己的所有者权限');
-      await db.query(
-        'INSERT INTO members VALUES($1,$2,$3) ON CONFLICT(book_id,user_id) DO UPDATE SET role=$3',
-        [book, target.id, b.role],
+      await transaction(c =>
+        c.query('INSERT INTO members VALUES($1,$2,$3) ON CONFLICT(book_id,user_id) DO UPDATE SET role=$3', [
+          book,
+          target.id,
+          b.role,
+        ]),
       );
       return NextResponse.json({ ok: true });
     },
@@ -189,7 +219,9 @@ export const routes: Route[] = [
     auth: 'user',
     handler: async ({ body, params: { book } }) => {
       const id = uuid.parse(body.id);
-      await db.query("DELETE FROM members WHERE book_id=$1 AND user_id=$2 AND role<>'owner'", [book, id]);
+      await transaction(c =>
+        c.query("DELETE FROM members WHERE book_id=$1 AND user_id=$2 AND role<>'owner'", [book, id]),
+      );
       return NextResponse.json({ ok: true });
     },
   },

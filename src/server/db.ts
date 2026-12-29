@@ -1,5 +1,10 @@
 import { Pool, type PoolClient } from 'pg';
 import { AsyncLocalStorage } from 'node:async_hooks';
+const actorScope = new AsyncLocalStorage<string>();
+export const currentActor = () => actorScope.getStore();
+export function withActor<T>(actor: string, fn: () => Promise<T>) {
+  return actorScope.run(actor, fn);
+}
 const connectionScope = new AsyncLocalStorage<PoolClient>();
 const globalDb = globalThis as unknown as { bubuPool?: Pool };
 const pool = globalDb.bubuPool ?? new Pool({ connectionString: process.env.DATABASE_URL, max: 10 });
@@ -24,6 +29,8 @@ export async function transaction<T>(fn: (c: PoolClient) => Promise<T>, connecti
   const c = await db.connect();
   try {
     await c.query('BEGIN');
+    const actor = actorScope.getStore();
+    if (actor) await c.query("SELECT set_config('tallybear.actor',$1,true)", [actor]);
     const result = await fn(c);
     await c.query('COMMIT');
     return result;

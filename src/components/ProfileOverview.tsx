@@ -70,20 +70,14 @@ export function ProfileOverviewSummary({
   onStatus: (value: string) => void;
 }) {
   const { locale } = useI18n(),
-    { theme } = useTheme(),
+    { theme, reduceMotion, display } = useTheme(),
     en = locale === 'en',
     t = (zh: string, english: string) => (en ? english : zh);
   const [playing, setPlaying] = useState(false);
   const companion = summary.transactions ? '171' : '087';
   useEffect(() => {
-    const media = matchMedia('(prefers-reduced-motion: reduce)');
-    if (!media.matches) setPlaying(true);
-    const stop = () => {
-      if (media.matches) setPlaying(false);
-    };
-    media.addEventListener('change', stop);
-    return () => media.removeEventListener('change', stop);
-  }, []);
+    setPlaying(!reduceMotion && !display.still);
+  }, [reduceMotion, display.still]);
   useEffect(() => {
     if (!playing) return;
     const timer = setTimeout(() => setPlaying(false), 4500);
@@ -125,7 +119,7 @@ export function ProfileOverviewSummary({
                 srcSet={`/stickers/bubu-yier-${companion}.png`}
               />
               <img
-                src={`/stickers/bubu-yier-${companion}.${playing ? 'gif' : 'png'}`}
+                src={`/stickers/bubu-yier-${companion}.${playing && !display.still && !reduceMotion ? 'gif' : 'png'}`}
                 alt=""
                 width={112}
                 height={112}
@@ -157,7 +151,7 @@ export function ProfileOverviewSummary({
             )}
           </div>
         </div>
-        {theme !== 'minimal' && (
+        {theme !== 'minimal' && !reduceMotion && !display.still && (
           <Button
             type="button"
             className={styles.portraitMotionToggle}

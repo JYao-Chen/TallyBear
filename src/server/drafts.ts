@@ -1,3 +1,4 @@
+import { hasManualDraft } from '@/lib/manual-entry-date';
 import { z } from 'zod';
 import { db } from './db';
 import { Failure } from './access';
@@ -52,4 +53,39 @@ export async function saveDraft(book: string, user: string, body: unknown) {
   );
   if (!updated.rowCount) throw new Failure('这份草稿已在其他设备更新，请先重新读取，避免覆盖', 409);
   return updated.rows[0];
+}
+
+export async function draftSummary(user: string) {
+  const { rows } = await db.query(
+    `SELECT d.book_id AS book,b.name, d.section, d.updated_at AS updated,
+    CASE WHEN d.section='images' THEN jsonb_array_length(d.value) ELSE 0 END AS images,
+    CASE WHEN d.section='intake' THEN jsonb_array_length(d.value->'entries') ELSE 0 END AS count,
+    CASE WHEN d.section='manual' THEN d.value END AS manual, btrim(d.value->>'text')<>'' AS has_text
+    FROM entry_drafts d JOIN books b ON b.id=d.book_id
+    JOIN members m ON m.book_id=d.book_id AND m.user_id=d.user_id
+    WHERE d.user_id=$1 AND m.role<>'viewer' ORDER BY d.updated_at DESC`,
+    [user],
+  );
+  const pending = new Map<
+    string,
+    { book: string; name: string; updated: Date; mode: string; images: number; count: number }
+  >();
+  for (const row of rows) {
+    const mode = row.section === 'manual' ? 'manual' : 'ai';
+    if (mode === 'manual' ? !hasManualDraft(row.manual) : !row.count && !row.images && !row.has_text)
+      continue;
+    const key = row.book + mode;
+    const item = pending.get(key) ?? {
+      book: row.book,
+      name: row.name,
+      updated: row.updated,
+      mode,
+      images: 0,
+      count: 0,
+    };
+    item.images += row.images;
+    item.count += row.count;
+    pending.set(key, item);
+  }
+  return [...pending.values()];
 }

@@ -1,0 +1,10 @@
+.grid {display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,390px),1fr));align-items:start;}
+.grid p,.row small {color:var(--muted);font-size:var(--text-sm);margin:8px 0;}
+.grid figure {border:0;padding:0;margin-top:16px;}
+.thresholds {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px;}
+.thresholds label {min-width:0;}
+.row {display:grid;grid-template-columns:minmax(0,1fr) auto auto;align-items:center;gap:12px;margin:0;padding:13px 0;border:0;border-bottom:1px solid var(--line);border-radius:0;width:100%;color:var(--ink);background:none;text-align:start;}
+.row:hover:not(:disabled) {background:var(--surface-sunk);}
+.row small {display:block;margin:4px 0;}
+.bar {margin-top:6px;display:block;height:5px;border-radius:4px;overflow:hidden;background:var(--surface-sunk);}
+.bar>span {display:block;height:100%;background:var(--chart-2);}

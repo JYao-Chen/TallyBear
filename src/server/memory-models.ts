@@ -1,3 +1,4 @@
+import { recordUsage } from './model-usage';
 import { z } from 'zod';
 import { db, transaction } from './db';
 import { encrypt, decrypt } from './ai';
@@ -42,6 +43,7 @@ export async function memoryModel(
       : (await db.query('SELECT * FROM memory_models WHERE role=$1', [role])).rows[0];
   if (!cfg) throw new Failure('请先配置记忆模型：' + role, 409);
   const start = Date.now();
+  let usage: unknown;
   let success = false,
     tokens: number | null = null;
   try {
@@ -83,6 +85,7 @@ export async function memoryModel(
         502,
       );
     const result = await response.json();
+    usage = result.usage;
     tokens = result.usage?.total_tokens ?? null;
     const value =
       role === 'embedding'
@@ -95,6 +98,7 @@ export async function memoryModel(
     success = true;
     return { value, version: cfg.version, dimensions: cfg.dimensions };
   } finally {
+    await recordUsage(cfg.model, role, start, success, usage);
     await db.query(
       'INSERT INTO memory_model_calls(role,model,elapsed_ms,success,tokens) VALUES($1,$2,$3,$4,$5)',
       [role, cfg.model, Date.now() - start, success, tokens],

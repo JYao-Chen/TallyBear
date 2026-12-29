@@ -18,7 +18,10 @@ import { uploadReceipt } from '@/lib/upload-receipt';
 type Attachment = { name: string; data: string };
 export function FinanceComposer({
   locationControl,
+  focus,
+  onClearFocus,
   scopeControl,
+  restricted = false,
   book,
   text,
   onText,
@@ -38,7 +41,10 @@ export function FinanceComposer({
   onCancelReply,
 }: {
   locationControl?: import('react').ReactNode;
+  focus?: import('@/lib/finance-query').FollowQuery;
+  onClearFocus?: () => void;
   scopeControl?: import('react').ReactNode;
+  restricted?: boolean;
   book: string;
   text: string;
   onText: (s: string) => void;
@@ -92,6 +98,7 @@ export function FinanceComposer({
   }, [text]);
   async function add(files: File[]) {
     if (busy || uploading || !files.length) return;
+    if (restricted) return onError('限定账本时仅支持只读分析，请先移除图片');
     onUploading(true);
     onError('');
     try {
@@ -143,7 +150,11 @@ export function FinanceComposer({
             <div className={styles.composerPreviews}>
               {images.map((f, i) => (
                 <div className={styles.composerPreview} key={f.data}>
-                  <img src={f.data} alt={f.name} />
+                  <img
+                    loading="lazy"
+                    src={f.data.startsWith('/api/receipts/') ? f.data + '?preview=1' : f.data}
+                    alt={f.name}
+                  />
                   <Button
                     variant="primary"
                     type="button"
@@ -162,6 +173,22 @@ export function FinanceComposer({
               {tr('已添加 {0} 张图片，发送时会一并提交').replace('{0}', String(images.length))}
             </small>
           </>
+        )}
+        {focus && (
+          <div className={styles.chatReplyTarget}>
+            <span>
+              {tr('已带入筛选条件')} · {focus.filters.from} – {focus.filters.to}
+            </span>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-label={tr('移除筛选条件')}
+              disabled={busy}
+              onClick={onClearFocus}
+            >
+              <X size={16} />
+            </Button>
+          </div>
         )}
         <textarea
           ref={textarea}
@@ -203,7 +230,7 @@ export function FinanceComposer({
             <Button
               className={styles.composerIcon}
               type="button"
-              disabled={busy || uploading}
+              disabled={busy || uploading || restricted}
               aria-label={tr('添加账单图片')}
               title={tr('添加账单图片')}
               onClick={() => file.current?.click()}
@@ -220,10 +247,15 @@ export function FinanceComposer({
               </summary>
               <div>
                 <label className={styles.check}>
-                  <input type="checkbox" checked={useHistory} onChange={e => onHistory(e.target.checked)} />
+                  <input
+                    type="checkbox"
+                    disabled={restricted}
+                    checked={useHistory && !restricted}
+                    onChange={e => onHistory(e.target.checked)}
+                  />
                   {tr('使用我的记账偏好')}
                 </label>
-                <small>{tr('参考已确认记录，建议分类、钱包与消费场景；本次输入优先。')}</small>
+                {restricted && <p>{tr('已限定为只读账本分析')}</p>}
                 {locationControl}
               </div>
             </details>

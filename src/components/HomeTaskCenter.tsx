@@ -1,7 +1,7 @@
 'use client';
 import { useCallback, useState } from 'react';
 import { SectionTabs } from './SectionTabs';
-import { ExpenseClaimsInbox, ExpenseClaimsSent } from './ExpenseClaims';
+import { ExpenseClaimsSent } from './ExpenseClaims';
 import { DiscussionInbox } from './DiscussionInbox';
 import { useI18n } from './LanguageProvider';
 export function HomeTaskCenter({
@@ -15,11 +15,10 @@ export function HomeTaskCenter({
 }) {
   const { locale } = useI18n(),
     en = locale === 'en',
-    [tab, setTab] = useState('incoming'),
-    [counts, setCounts] = useState([0, 0, 0]);
-  const incoming = useCallback((n: number) => setCounts(v => (v[0] === n ? v : [n, v[1], v[2]])), []),
-    sent = useCallback((n: number) => setCounts(v => (v[1] === n ? v : [v[0], n, v[2]])), []),
-    messages = useCallback((n: number) => setCounts(v => (v[2] === n ? v : [v[0], v[1], n])), []);
+    [tab, setTab] = useState<string>(),
+    [counts, setCounts] = useState([0, 0]);
+  const sent = useCallback((n: number) => setCounts(v => (v[0] === n ? v : [n, v[1]])), []),
+    messages = useCallback((n: number) => setCounts(v => (v[1] === n ? v : [v[0], n])), []);
   const label = (i: number, zh: string, english: string) =>
     (en ? english : zh) + (counts[i] > 0 ? ` · ${counts[i]}` : counts[i] < 0 ? ' !' : '');
   return (
@@ -27,31 +26,21 @@ export function HomeTaskCenter({
       <h2>{en ? 'Family bills and messages' : '家庭账单与消息'}</h2>
       <SectionTabs
         label={en ? 'Family tasks' : '家庭任务'}
-        value={tab}
+        value={tab ?? (counts[0] === 0 && counts[1] > 0 ? 'discussion' : 'sent')}
         onChange={setTab}
         items={[
           {
-            key: 'incoming',
-            label: label(0, '待认领', 'Claims'),
-            content: (
-              <>
-                <ExpenseClaimsInbox revision={revision} onChanged={onChanged} onCount={incoming} />
-                {!counts[0] && <p>{en ? 'No new claims' : '暂无待认领动态'}</p>}
-              </>
-            ),
-          },
-          {
             key: 'sent',
-            label: label(1, '为他人购买', 'Purchases'),
+            label: label(0, '为他人购买', 'Purchases'),
             content: <ExpenseClaimsSent revision={revision} onChanged={onChanged} onCount={sent} compact />,
           },
           {
             key: 'discussion',
-            label: label(2, '讨论消息', 'Messages'),
+            label: label(1, '讨论消息', 'Messages'),
             content: (
               <>
                 <DiscussionInbox revision={revision} onOpenSource={onOpenSource} onCount={messages} />
-                {!counts[2] && <p>{en ? 'No new messages' : '暂无讨论消息'}</p>}
+                {!counts[1] && <p>{en ? 'No new messages' : '暂无讨论消息'}</p>}
               </>
             ),
           },

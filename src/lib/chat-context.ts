@@ -39,3 +39,18 @@ export function chatEvidence(turn: Turn, accessible: string[]) {
       })),
   };
 }
+
+// Never forward text or tool traces if a turn depended on a no-longer-readable
+// book. Restricted analysis may reuse only other explicitly restricted turns.
+export function mayReuseTurn(
+  turn: { artifacts?: { analysisBooks?: (Scope | string)[]; restricted?: boolean } },
+  allowed: string[],
+  restricted: boolean,
+) {
+  const scope = turn.artifacts?.analysisBooks;
+  return (
+    !!scope?.length &&
+    (!restricted || turn.artifacts?.restricted === true) &&
+    scope.every(b => allowed.includes(typeof b === 'string' ? b : b.id))
+  );
+}

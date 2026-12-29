@@ -1,5 +1,5 @@
 'use client';
-import { Avatar } from './ManagementPages';
+import { Avatar } from './BookIdentity';
 import { Button, TextArea } from '@/ui';
 import s from './Discussion.module.css';
 import { useCallback, useEffect, useId, useRef, useState } from 'react';

@@ -535,3 +535,37 @@ button.listRow[aria-current='true'] .listRowEnd {
   font-size: var(--text-xs);
   line-height: 1.35;
 }
+.sideSheet.sheet {
+  width:min(600px,100vw);
+  max-width:100vw;
+  height:100dvh;
+  max-height:100dvh;
+  margin:0 0 0 auto;
+  border-radius:0;
+}
+.sideSheet .sheetInner {height:100%;}
+.sideSheet .sheetBody {display:flex;flex-direction:column;padding:0 0 var(--safe-bottom);min-height:0;}
+.sideSheet::backdrop {background:#15111c38;}
+:global(html[data-mode='dark']) .sheet::backdrop {background:#0008;}
+.sideSheet.sheet, .sheet[data-docked] {max-height:var(--visible-height,100dvh);}
+@media(min-width:960px){
+  .sheet[data-docked] {position:fixed;inset:0 0 0 auto;z-index:24;width:clamp(370px,36vw,600px);height:100dvh;margin:0;border-radius:0;}
+  .sheet[data-docked] .sheetInner {height:100%;}
+  :global(.app):has(~ .sheet[data-docked]),:global(.app):has(.sheet[data-docked]) {padding-right:clamp(370px,36vw,600px);}
+}
+.scene {display:inline-grid;position:relative;place-items:center;vertical-align:middle;flex-shrink:0;margin-inline-end:8px;isolation:isolate;}
+.scene>svg {position:absolute;bottom:1px;right:-7px;transform:rotate(9deg);color:var(--accent);fill:var(--accent-soft);stroke-width:1.6;}
+.scene>svg+svg{top:2px;left:-2px;transform:rotate(-12deg);fill:var(--highlight);color:var(--attention);}
+.scene[data-scene='duplicate']{margin-inline:8px 16px;}
+.scene[data-scene='duplicate']>svg+svg{top:auto;left:-7px;bottom:0;fill:var(--surface);}
+.scene[data-scene='greeting']{margin:0;}
+.scene[data-scene='greeting']>svg{top:-1px;right:-3px;fill:var(--highlight);}
+.placeholders {display:grid;gap:8px;padding:8px;min-width:0;width:100%;}
+.placeholders>div {display:grid;grid-template-columns:36px minmax(0,1fr) 20%;align-items:center;gap:14px;min-height:56px;}
+.placeholders i {display:block;height:13px;border-radius:8px;background:var(--line);animation:placeholder 1.45s ease-in-out infinite alternate;}
+.placeholders i:first-child {height:36px;border-radius:50%;}
+.placeholders i:nth-child(2) {width:min(72%,280px);}
+.placeholders>div:nth-child(2n) i:nth-child(2) {width:min(48%,204px);}
+@keyframes placeholder {from{opacity:.4}to{opacity:.8}}
+.retry {display:flex;flex-wrap:wrap;align-items:center;gap:12px;padding:12px;font-size:var(--text-md);background:var(--surface);border-radius:var(--radius-card);}
+.retry>span{min-width:120px;overflow-wrap:anywhere;flex:1;}

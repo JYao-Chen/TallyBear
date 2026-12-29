@@ -16,7 +16,13 @@ test(
         month = new Date().toLocaleDateString('sv-SE', { timeZone: 'Asia/Shanghai' }).slice(0, 7),
         p = { from: month + '-01', to: month + '-28' };
       const r = await accountReport(user.id, new URLSearchParams(p));
-      assert.equal(r.funds.count, 34);
+      // 30 purchases, one salary, two transfers, one internal move and one family contribution.
+      assert.equal(r.funds.count, 35);
+      assert.equal(r.funds.summary.contribution, 50000);
+      assert.equal(
+        (await accountReport(user.id, new URLSearchParams({ ...p, flow: 'contribution' }))).funds.count,
+        1,
+      );
       assert.equal(r.funds.summary.transferOut, 14000);
       assert.equal(r.funds.summary.transferIn, 5700);
       assert.equal(r.funds.summary.internalTransfer, 10000);

@@ -76,7 +76,12 @@ export function ReceiptAttachments({
               >
                 <img
                   loading="lazy"
-                  src={'/api/receipts/' + f.id + (claimId ? '?claim=' + encodeURIComponent(claimId) : '')}
+                  src={
+                    '/api/receipts/' +
+                    f.id +
+                    '?preview=1' +
+                    (claimId ? '&claim=' + encodeURIComponent(claimId) : '')
+                  }
                   alt={f.name}
                 />
                 <span>{f.name}</span>

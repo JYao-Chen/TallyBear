@@ -112,19 +112,25 @@
   }
 }
 
-@media (max-width: 480px) {
-  .analysisSummary {
-    grid-template-columns: minmax(0, 1fr);
-  }
-  .analysisSummary > div {
-    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
-    align-items: baseline;
-  }
-  .analysisSummary > div > span:first-child {
-    text-align: start;
-  }
-  .analysisSummary > div + div {
-    border-inline-start: 0;
-    padding-inline-start: 0;
-  }
+
+.monthNav { display:flex; gap:2px; align-items:center; min-width:0;}
+.monthNav>button {padding-inline:6px;}
+.monthNav>button:first-child,.monthNav>button:last-child{min-width:36px;width:36px;}
+.rangeButton {font-weight:650;white-space:normal;}
+.basisControls {margin-top:12px;}
+.analysisBookChoice button>span {overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+.analysisSummary>div:first-child>span:last-child {font-weight:700;}
+@media(max-width:640px){
+  .spendingAnalysis {gap:10px;}
+  .period {gap:6px;}
+  .analysisBookChoice {flex:1 1 92px;justify-content:end;}
+  .analysisBookChoice button {max-width:100%;gap:4px;padding-inline:8px;}
+  .analysisBookChoice button>span[aria-hidden] {display:none;}
+  .monthNav {max-width:100%;}
+  .monthNav button {padding-inline:4px;min-height:44px;}
+  .analysisSummary {grid-template-columns:minmax(0,1.15fr) minmax(0,1fr) minmax(0,1fr);gap:4px;padding:12px 8px;}
+  .analysisSummary>div + div {padding-inline-start:4px;}
+  .analysisSummary>div>span:last-child {font-size:clamp(12px,3.6vw,17px);}
+  .analysisSummary>div>span:first-child {font-size:12px;}
+  .analysisCharts {gap:12px;}
 }

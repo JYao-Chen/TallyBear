@@ -82,3 +82,6 @@
 .field > :last-child {
   overflow-wrap: anywhere;
 }
+.change {padding:12px 0;display:grid;gap:8px;border-bottom:1px solid var(--line);}
+.change time {color:var(--muted);font-size:var(--text-sm);}
+.change>div {display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere;}

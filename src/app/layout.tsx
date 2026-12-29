@@ -19,7 +19,7 @@ export async function generateViewport() {
     width: 'device-width',
     initialScale: 1,
     viewportFit: 'cover' as const,
-    themeColor: themes[theme].color,
+    themeColor: (await cookies()).get('tally_mode')?.value === 'dark' ? '#191a1d' : themes[theme].color,
   };
 }
 export async function generateMetadata() {
@@ -32,22 +32,39 @@ export async function generateMetadata() {
       locale === 'en'
         ? themes[theme].manifest.replace('.webmanifest', '-en.webmanifest')
         : themes[theme].manifest,
-    icons: { icon: themes[theme].icon },
+    appleWebApp: { capable: true, title: themes[theme].name, statusBarStyle: 'default' },
+    icons: { icon: themes[theme].icon, apple: themes[theme].icon },
   };
 }
 export default async function Layout({ children }: { children: React.ReactNode }) {
   const theme = validTheme((await cookies()).get('bubu_theme')?.value);
   const locale = deployment().language;
   const config = await checkDeploymentCurrency();
+  const flags = (await cookies()).get('tally_display')?.value ?? '';
+  const display = {
+    mask: flags.includes('p'),
+    reduced: flags.includes('r'),
+    still: flags.includes('s'),
+    seasonal: flags.includes('d'),
+  };
+  const dark = (await cookies()).get('tally_mode')?.value === 'dark';
   return (
-    <html lang={locale} data-theme={theme} data-currency={config.currency}>
+    <html
+      data-motion={display.reduced ? 'reduce' : 'auto'}
+      data-mode={dark ? 'dark' : 'light'}
+      lang={locale}
+      data-theme={theme}
+      data-currency={config.currency}
+    >
       <head>
         <link rel="stylesheet" href="/fonts/wenkai.css" />
       </head>
       <body>
         <MobileViewport />
         <LanguageProvider initial={locale} currency={config.currency}>
-          <ThemeProvider initial={theme}>{children}</ThemeProvider>
+          <ThemeProvider initial={theme} initialDark={dark} initialDisplay={display}>
+            {children}
+          </ThemeProvider>
         </LanguageProvider>
       </body>
     </html>

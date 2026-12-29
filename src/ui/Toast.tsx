@@ -1,11 +1,12 @@
 'use client';
 import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from 'react';
+import { Bear } from './Bear';
 import s from './ui.module.css';
 
 type Toast = {
   id: number;
   text: string;
-  tone: 'info' | 'error';
+  tone: 'info' | 'error' | 'saved';
   action?: { label: string; run: () => void };
 };
 type Api = {
@@ -34,6 +35,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       <div className={s.toastRegion} role="status" aria-live="polite">
         {items.map(t => (
           <div key={t.id} className={[s.toast, t.tone === 'error' && s.toastError].filter(Boolean).join(' ')}>
+            {t.tone === 'saved' && <Bear pose="cheer" size={32} />}
             <span>{t.text}</span>
             {t.action && (
               <button

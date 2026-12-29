@@ -1,0 +1,17 @@
+.card.card {padding:12px 16px;}
+.toggle {display:flex;align-items:center;gap:8px;padding:4px 0;width:100%;text-align:start;border:0;background:transparent;color:var(--ink);min-height:44px;}
+.toggle>span {flex:1;}
+.toggle strong {font-size:var(--text-lg);color:var(--accent);}
+.toggle[aria-expanded=true] svg {transform:rotate(180deg);}
+.body {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;margin-top:12px;}
+.inputs,.stats {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(130px,100%),1fr));gap:12px;}
+.inputs label {display:grid;gap:6px;min-width:0;font-size:var(--text-sm);}
+.stats>div span {overflow-wrap:anywhere;white-space:normal;font-size:var(--text-lg);}
+.stats>div>span:first-child,.event time,.body details,.wait {font-size:var(--text-sm);color:var(--muted);}
+.body summary {cursor:pointer;}
+.warning {color:var(--expense);font-weight:600;margin:6px 0;}
+.chart {height:165px;min-width:0;}
+.event {display:flex;align-items:center;column-gap:12px;flex-wrap:wrap;}
+.event>span:first-of-type {flex:1;min-width:60px;overflow-wrap:anywhere;}
+.incomeCut {display:grid; gap:6px; font-size:var(--text-md);}
+.incomeCut input[type=range]{width:100%;height:32px;accent-color:var(--accent);}

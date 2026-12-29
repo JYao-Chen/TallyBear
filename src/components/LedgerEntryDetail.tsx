@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { categoryAmounts, hasItemCategories } from '@/lib/item-categories';
 import { Trash2, Copy } from 'lucide-react';
 import { SectionTabs } from './SectionTabs';
@@ -7,6 +8,8 @@ import s from './LedgerEntryDetail.module.css';
 import { useState, type ReactNode } from 'react';
 import { ExpenseClaimRecord } from './ExpenseClaims';
 import { Discussion } from './Discussion';
+import { EntryTools } from '@/features/records/EntryRecords';
+import { TransactionHistory } from './TransactionHistory';
 import { TransactionBalance } from './TransactionBalance';
 import { ReceiptAttachments } from './ReceiptAttachments';
 import { LineItemsView } from './LineItems';
@@ -37,6 +40,8 @@ export function LedgerEntryDetail({
   onDelete,
   onEdit,
   onCopy,
+  onAsk,
+  onRelated,
 }: {
   row: LedgerRow;
   activityName?: string;
@@ -55,6 +60,8 @@ export function LedgerEntryDetail({
   onDelete: () => void;
   onEdit: () => void;
   onCopy?: () => void;
+  onAsk?: () => void;
+  onRelated?: (id: string) => void;
 }) {
   const { t: tr } = useI18n(),
     book = row.book_id || detailBook?.id || '';
@@ -79,7 +86,15 @@ export function LedgerEntryDetail({
       </div>
     ) : undefined;
   return (
-    <Sheet open wide closeLabel={tr('关闭弹窗')} title={tr('这笔小记录')} onClose={onClose} footer={actions}>
+    <Sheet
+      open
+      wide
+      dockable
+      closeLabel={tr('关闭弹窗')}
+      title={tr('这笔小记录')}
+      onClose={onClose}
+      footer={actions}
+    >
       <ConfirmDialog
         open={deleting}
         title={tr('删除记录')}
@@ -106,6 +121,13 @@ export function LedgerEntryDetail({
         canWrite={canWrite && (row.kind !== 'expense' || claimEditable)}
         overview={
           <>
+            {onRelated && <EntryTools book={book} id={row.id} onOpen={onRelated} canWrite={canWrite} />}
+            <TransactionHistory book={book} id={row.id} />
+            {onAsk && (
+              <Button variant="ghost" onClick={onAsk}>
+                {tr('向助手询问这笔交易')}
+              </Button>
+            )}
             {row.kind === 'expense' && (
               <ExpenseClaimRecord
                 key={row.id}
@@ -157,6 +179,7 @@ export function LedgerEntryContent({
   canWrite?: boolean;
   attachments?: ReactNode;
 }) {
+  const mask = useMask();
   const { t: tr } = useI18n(),
     [tab, setTab] = useState('overview'),
     book = row.book_id || detailBook?.id || '';
@@ -227,10 +250,10 @@ export function LedgerEntryContent({
                     ['商家', row.payee],
                     ['平台', row.platform],
                     ['商品摘要', row.product],
-                    ['订单号', row.order_id],
-                    ['流水号', row.external_id],
+                    ['订单号', mask(row.order_id)],
+                    ['流水号', mask(row.external_id)],
                     ['备注', row.note],
-                    ['记录人', row.creator_name],
+                    ['记录人', mask(row.creator_name)],
                   ]
                     .filter(([, v]) => v)
                     .map(([label, value]) => (

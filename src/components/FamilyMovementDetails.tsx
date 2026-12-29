@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { SectionTabs } from './SectionTabs';
 import { Discussion } from './Discussion';
 import { TransactionBalance } from './TransactionBalance';
@@ -31,6 +32,7 @@ export function FamilyMovementDetails({
   onClose: () => void;
   onChanged: () => Promise<void>;
 }) {
+  const mask = useMask();
   const { t: tr, locale } = useI18n();
   const [tab, setTab] = useState('overview');
   const [options, setOptions] = useState<any>(null),
@@ -380,7 +382,7 @@ export function FamilyMovementDetails({
                                 .map((w: any) => ({
                                   value: w.id,
                                   label: Array.from(
-                                    new Set([w.name, w.institution, w.suffix].filter(Boolean)),
+                                    new Set([w.name, w.institution, mask(w.suffix)].filter(Boolean)),
                                   ).join(' · '),
                                 }))}
                             />
@@ -459,7 +461,7 @@ export function FamilyMovementDetails({
                               .map((w: any) => ({
                                 value: w.id,
                                 label: Array.from(
-                                  new Set([w.name, w.institution, w.suffix].filter(Boolean)),
+                                  new Set([w.name, w.institution, mask(w.suffix)].filter(Boolean)),
                                 ).join(' · '),
                               }))}
                           />
@@ -520,7 +522,7 @@ export function FamilyMovementDetails({
                       {form.externalId && (
                         <p className={s.note}>
                           {tr('流水号：')}
-                          {form.externalId}
+                          {mask(form.externalId)}
                         </p>
                       )}
                       {form.note && (

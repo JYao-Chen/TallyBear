@@ -65,6 +65,19 @@ export function ReportPeriodPicker({
         closeLabel={tr('关闭弹窗')}
       >
         <div className={s.dates}>
+          <div className={s.picker}>
+            {(['week', 'year', 'day'] as const).map(key => (
+              <Button
+                key={key}
+                onClick={() => {
+                  onChange(periodRange(key, recordingDate()));
+                  setCustom(false);
+                }}
+              >
+                {tr({ week: '本周', year: '今年', day: '今天' }[key])}
+              </Button>
+            ))}
+          </div>
           <label>
             {tr('统计周期')}
             <Select

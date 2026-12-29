@@ -1,7 +1,7 @@
 import type { HTMLAttributes, ReactNode } from 'react';
 import s from './ui.module.css';
 
-type Props = HTMLAttributes<HTMLElement> & {
+type Props = Omit<HTMLAttributes<HTMLElement>, 'title'> & {
   tone?: 'plain' | 'raised' | 'accent';
   title?: ReactNode;
   action?: ReactNode;

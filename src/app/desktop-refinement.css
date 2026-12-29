@@ -19,7 +19,7 @@ html{scrollbar-gutter:stable}
 
 @media(min-width:731px){
  /* Header and page tools occupy real rows, including at laptop widths and zoom. */
- .workspace>header{height:auto;min-height:80px;padding:14px clamp(20px,2.4vw,36px);gap:12px 24px;flex-wrap:wrap}
+ .workspace>header{height:auto;min-height:64px;padding:8px clamp(20px,2.4vw,36px);gap:12px 24px;flex-wrap:wrap}
  .workspace>header>div:first-child{min-width:0;flex:1 1 150px;overflow-wrap:anywhere}
  .workspace>header .header-tools{flex:0 1 auto;min-width:0;max-width:100%;gap:8px;justify-content:flex-end}
  .header-tools>button{min-height:44px}

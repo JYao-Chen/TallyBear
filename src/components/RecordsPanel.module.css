@@ -232,3 +232,7 @@ button.removeChip {
     text-align: start;
   }
 }
+.statusRow,.savedRow {display:flex;align-items:center;justify-content:space-between;gap:8px;flex-wrap:wrap;}
+.savedRow {padding-block:4px;}
+.savedRow>*:first-child {min-width:0;flex:1 1 100px;white-space:normal;overflow-wrap:anywhere;}
+.saved summary {min-height:44px;align-content:center;font-weight:600;color:var(--accent);cursor:pointer;}

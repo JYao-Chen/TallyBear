@@ -1,3 +1,4 @@
+import { storeForeign } from './entry-records';
 import { attachEntryInstallment } from './entry-installment';
 import { hasItemCategories } from '@/lib/item-categories';
 import { inviteExpense, copyClaimRefund } from './expense-claims';
@@ -90,6 +91,7 @@ export async function insertEntry(
     ],
   );
   if (r.rowCount) {
+    if (e.foreign) await storeForeign(c, user, book, e.id, e.foreign, e.amount);
     await c.query('UPDATE transactions SET verification_reason=$1,title=$3,scene=$4::jsonb WHERE id=$2', [
       e.verificationReason,
       e.id,

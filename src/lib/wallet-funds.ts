@@ -42,7 +42,8 @@ export function fundRowsPage(rows: FundRow[], params: URLSearchParams) {
       (flow === 'all' ||
         (flow === 'in' && r.inflow > 0) ||
         (flow === 'out' && r.outflow > 0) ||
-        (flow === 'transfer' && r.kind === 'transfer' && !r.internal) ||
+        (flow === 'transfer' && r.kind === 'transfer' && !r.internal && !r.contribution) ||
+        (flow === 'contribution' && r.contribution) ||
         (flow === 'repayment' && r.repayment) ||
         (flow === 'internal' && r.internal && !r.repayment) ||
         (flow === 'adjustment' && r.kind === 'adjustment')),
@@ -71,6 +72,9 @@ export function summarizeWalletFunds(
   to: string,
 ) {
   const owned = new Set(accounts.map(a => a.id));
+  const beginning = new Map(accounts.map(a => [a.id, Number(a.opening)])),
+    ending = new Map(beginning);
+  const effects = { income: 0, expense: 0, refund: 0, transfer: 0, contribution: 0, adjustment: 0 };
   const cash = new Set(accounts.filter(a => a.type !== 'credit').map(a => a.id));
   let opening = accounts.reduce((n, a) => n + Number(a.opening), 0),
     cashOpening = accounts.filter(a => cash.has(a.id)).reduce((n, a) => n + Number(a.opening), 0);
@@ -93,11 +97,23 @@ export function summarizeWalletFunds(
     cashClosingBalance: 0,
     cashAdjustment: 0,
     repayment: 0,
+    openingAssets: 0,
+    openingDebts: 0,
+    closingAssets: 0,
+    closingDebts: 0,
+    effects,
   };
   const rows: FundRow[] = [],
     daily = new Map<
       string,
-      { date: string; inflow: number; outflow: number; adjustment: number; delta: number }
+      {
+        date: string;
+        inflow: number;
+        outflow: number;
+        adjustment: number;
+        delta: number;
+        balanceDelta: number;
+      }
     >();
   for (const e of events) {
     const source = !!e.sourceId && owned.has(e.sourceId),
@@ -130,7 +146,16 @@ export function summarizeWalletFunds(
       e.kind === 'transfer' &&
       e.sourceType !== 'credit' &&
       (e.targetType || accounts.find(a => a.id === e.targetId)?.type) === 'credit';
-    if (e.date < from) {
+    // Track each wallet separately: debt repayment shifts assets and debt
+    // simultaneously and therefore leaves net worth unchanged.
+    const prior = e.date < from;
+    const move = (id: string, by: number) => {
+      ending.set(id, ending.get(id)! + by);
+      if (prior) beginning.set(id, beginning.get(id)! + by);
+    };
+    if (source) move(e.sourceId!, e.kind === 'expense' || e.kind === 'transfer' ? -e.amount : e.amount);
+    if (target && (e.kind === 'transfer' || e.kind === 'expense')) move(e.targetId!, e.amount);
+    if (prior) {
       opening += balanceDelta;
       cashOpening += delta;
       continue;
@@ -139,6 +164,7 @@ export function summarizeWalletFunds(
       outflow = e.kind === 'adjustment' ? 0 : Math.max(0, -delta);
     rows.push({ ...e, inflow, outflow, delta, balanceDelta, repayment, internal });
     summary.balanceChange += balanceDelta;
+    effects[e.contribution && e.kind === 'transfer' ? 'contribution' : e.kind] += balanceDelta;
     if (repayment) summary.repayment += outflow;
     if (e.kind === 'transfer') {
       if (internal) summary.internalTransfer += e.amount;
@@ -151,16 +177,32 @@ export function summarizeWalletFunds(
     } else summary[e.kind] += e.kind === 'expense' ? outflow : inflow;
     summary.inflow += inflow;
     summary.outflow += outflow;
-    const d = daily.get(e.date) || { date: e.date, inflow: 0, outflow: 0, adjustment: 0, delta: 0 };
+    const d = daily.get(e.date) || {
+      date: e.date,
+      inflow: 0,
+      outflow: 0,
+      adjustment: 0,
+      delta: 0,
+      balanceDelta: 0,
+    };
     d.inflow += inflow;
     d.outflow += outflow;
     d.delta += delta;
+    d.balanceDelta += balanceDelta;
     if (e.kind === 'adjustment') d.adjustment += delta;
     daily.set(e.date, d);
   }
   summary.flowChange = summary.inflow - summary.outflow;
   summary.cashOpeningBalance = cashOpening;
   summary.cashClosingBalance = cashOpening + summary.flowChange + summary.cashAdjustment;
+  for (const value of beginning.values()) {
+    summary.openingAssets += Math.max(0, value);
+    summary.openingDebts += Math.max(0, -value);
+  }
+  for (const value of ending.values()) {
+    summary.closingAssets += Math.max(0, value);
+    summary.closingDebts += Math.max(0, -value);
+  }
   summary.openingBalance = opening;
   summary.closingBalance = opening + summary.balanceChange;
   return {
@@ -168,4 +210,14 @@ export function summarizeWalletFunds(
     daily: [...daily.values()].sort((a, b) => a.date.localeCompare(b.date)),
     rows: rows.sort((a, b) => b.date.localeCompare(a.date) || b.id.localeCompare(a.id)),
   };
+}
+
+// Reconstruct from unpaginated day totals. Cash and net assets differ on
+// credit purchases, repayments and credit-account corrections.
+export function balanceHistory(data: Pick<FundsData, 'daily' | 'summary'>, cash: boolean) {
+  let balance = cash ? data.summary.cashOpeningBalance : data.summary.openingBalance;
+  return data.daily.map(d => {
+    balance += cash ? d.delta : d.balanceDelta;
+    return { name: d.date, value: balance / 100 };
+  });
 }

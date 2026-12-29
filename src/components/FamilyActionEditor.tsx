@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { useI18n } from './LanguageProvider';
 import { useEffect, useState } from 'react';
 import type { ChatAction } from '@/lib/chat-actions';
@@ -25,6 +26,7 @@ export function FamilyActionEditor({
   onSave: (d: Record<string, any>) => Promise<void>;
   onCancel: () => void;
 }) {
+  const mask = useMask();
   const { t: tr, locale } = useI18n();
   const [data, setData] = useState({ ...action.data }),
     [families, setFamilies] = useState<any[]>([]),
@@ -78,7 +80,7 @@ export function FamilyActionEditor({
   );
   const wallets = (options?.wallets || []).map((w: any) => ({
     value: w.id,
-    label: [w.name, w.suffix].filter(Boolean).join(' · '),
+    label: [w.name, mask(w.suffix)].filter(Boolean).join(' · '),
     account: true,
     accountName: [w.institution, w.name].join(' '),
   }));

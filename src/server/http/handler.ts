@@ -1,3 +1,4 @@
+import { withActor } from '@/server/db';
 import { constants } from 'node:buffer';
 import type { NextRequest } from 'next/server';
 import { z } from 'zod';
@@ -84,7 +85,8 @@ export async function handle(
       locale,
     };
     if (route.auth === 'public') return await route.handler({ ...ctx, user });
-    return await route.handler({ ...ctx, user: user! });
+    const run = () => route.handler({ ...ctx, user: user! });
+    return await (req.method === 'GET' ? run() : withActor(user!.id, run));
   } catch (error) {
     return errorResponse(error, locale);
   }

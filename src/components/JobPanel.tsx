@@ -42,24 +42,46 @@ export function JobPanel({
     [open, setOpen] = useState(false),
     [selected, setSelected] = useState<Job | null>(null),
     [error, setError] = useState('');
+  useEffect(() => {
+    const show = () => setOpen(true);
+    window.addEventListener('tallybear:show-jobs', show);
+    return () => window.removeEventListener('tallybear:show-jobs', show);
+  }, []);
   async function refresh() {
     setJobs(await request('jobs'));
   }
   useEffect(() => {
-    let alive = true;
-    const load = () =>
-      request('jobs')
-        .then(j => {
-          if (alive) setJobs(j);
-        })
-        .catch(() => {});
-    load();
-    const t = setInterval(load, 2500);
+    let active = true,
+      loading = false;
+    let timer: ReturnType<typeof setTimeout>;
+    async function load() {
+      clearTimeout(timer);
+      if (!active || loading || document.hidden) return;
+      loading = true;
+      let running = false;
+      try {
+        const rows: Job[] = await request('jobs');
+        if (active) {
+          setJobs(rows);
+          running = rows.some(j => j.status === 'queued' || j.status === 'running');
+        }
+      } catch (e) {
+        if (active && open) setError((e as Error).message);
+      } finally {
+        loading = false;
+        if (active && !document.hidden) timer = setTimeout(load, open || running ? 2500 : 30000);
+      }
+    }
+    void load();
+    document.addEventListener('visibilitychange', load);
+    window.addEventListener('tallybear:job', load);
     return () => {
-      alive = false;
-      clearInterval(t);
+      active = false;
+      clearTimeout(timer);
+      document.removeEventListener('visibilitychange', load);
+      window.removeEventListener('tallybear:job', load);
     };
-  }, []);
+  }, [open]);
   async function openResult(id: string) {
     setError('');
     const job = await request('jobs/' + id);
@@ -76,8 +98,8 @@ export function JobPanel({
         className={styles.taskTrigger}
         aria-label={tr('后台任务{0}', [count ? tr('，{0}个处理中', [count]) : tr('暂无进行中的任务')])}
         onClick={() => {
+          setError('');
           setOpen(true);
-          refresh().catch(e => setError(e.message));
         }}
       >
         <ListTodo size={18} />
@@ -244,12 +266,16 @@ export function JobPanel({
 export function QueueSettings() {
   const { t: tr, locale } = useI18n();
   const [n, setN] = useState(2),
+    [images, setImages] = useState(1),
     [open, setOpen] = useState(false),
     [busy, setBusy] = useState(false),
     [message, setMessage] = useState('');
   useEffect(() => {
     request('queue-settings')
-      .then(d => setN(d.concurrency))
+      .then(d => {
+        setN(d.concurrency);
+        setImages(d.images);
+      })
       .catch(e => setMessage(e.message));
   }, []);
   return (
@@ -273,17 +299,20 @@ export function QueueSettings() {
         <form
           onSubmit={async e => {
             e.preventDefault();
-            const concurrency = Number(new FormData(e.currentTarget).get('concurrency'));
+            const form = new FormData(e.currentTarget);
+            const concurrency = Number(form.get('concurrency'));
+            const images = Number(form.get('images'));
             setBusy(true);
             try {
               const r = await fetch('/api/queue-settings', {
                 method: 'PUT',
                 headers: { 'Content-Type': 'application/json' },
-                body: JSON.stringify({ concurrency }),
+                body: JSON.stringify({ concurrency, images }),
               });
               const d = await r.json();
               if (!r.ok) throw new Error(d.error);
               setN(concurrency);
+              setImages(images);
               setMessage('并发数量已更新');
               setOpen(false);
             } catch (e) {
@@ -296,6 +325,10 @@ export function QueueSettings() {
           <label>
             {tr('同时处理的任务数')}
             <Input type="number" min={1} max={8} step={1} name="concurrency" defaultValue={n} required />
+          </label>
+          <label>
+            {tr('其中同时处理的图片任务上限')}
+            <Input type="number" min={1} max={8} step={1} name="images" defaultValue={images} required />
           </label>
           <Button type="submit" variant="primary" disabled={busy}>
             {tr('保存并发设置')}

@@ -20,7 +20,10 @@ const login: Route<z.infer<typeof loginBody>> = {
   auth: 'public',
   body: loginBody,
   handler: async ({ req, body }) => {
-    await session(await authenticate(body.username, body.password, req.headers));
+    await session(
+      await authenticate(body.username, body.password, req.headers),
+      req.headers.get('user-agent') || '',
+    );
     return NextResponse.json({ ok: true });
   },
 };
@@ -34,6 +37,34 @@ export const routes: Route[] = [
     },
   }),
   login,
+  ...methods(['GET', 'DELETE'], {
+    pattern: '/sessions',
+    auth: 'user',
+    handler: async ({ req, user, body }) => {
+      const token = req.cookies.get('bubu_session')?.value;
+      if (!token) throw new Failure('请先登录', 401);
+      const current = sessionDigest(token);
+      if (req.method === 'DELETE') {
+        const id = z.string().uuid().parse(body.deviceId);
+        const removed = await db.query(
+          'DELETE FROM sessions WHERE user_id=$1 AND device_id=$2 AND id<>$3 AND expires_at>now()',
+          [user.id, id, current],
+        );
+        if (!removed.rowCount) throw new Failure('登录记录不存在或无法移除此设备', 409);
+        return NextResponse.json({ ok: true });
+      }
+      return NextResponse.json(
+        (
+          await db.query(
+            `SELECT device_id AS "deviceId",device,signed_in_at AS "signedInAt",expires_at AS "expiresAt",id=$2 AS current
+        FROM sessions WHERE user_id=$1 AND expires_at>now() ORDER BY (id=$2) DESC, expires_at DESC`,
+            [user.id, current],
+          )
+        ).rows,
+        { headers: { 'Cache-Control': 'private, no-store' } },
+      );
+    },
+  }),
   {
     method: 'PATCH',
     pattern: '/me',

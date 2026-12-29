@@ -3,8 +3,11 @@
 export const pagePaths = {
   home: '/',
   entries: '/entries',
+  reconcile: '/entries/reconcile',
+  archive: '/entries/records',
   entry: '/entry',
   insights: '/analysis',
+  products: '/analysis/products',
   budget: '/analysis/budget',
   activities: '/analysis/activities',
   accounts: '/wallets',
@@ -36,8 +39,8 @@ export function isPagePath(segments: string[] = []) {
 /** Primary navigation: five sections. A section is active for any of its pages. */
 export const sections = [
   { key: 'home', label: '首页', pages: ['home', 'entry'] },
-  { key: 'entries', label: '流水', pages: ['entries'] },
-  { key: 'insights', label: '分析', pages: ['insights', 'budget', 'activities'] },
+  { key: 'entries', label: '流水', pages: ['entries', 'reconcile', 'archive'] },
+  { key: 'insights', label: '分析', pages: ['insights', 'products', 'budget', 'activities'] },
   { key: 'accounts', label: '钱包与计划', pages: ['accounts', 'schedules'] },
   { key: 'families', label: '家庭', pages: ['families'] },
 ] as const satisfies readonly { key: PageKey; label: string; pages: readonly PageKey[] }[];
@@ -45,8 +48,14 @@ export const sections = [
 /** Tabs shown at the top of grouped pages. */
 export const subPages: Partial<Record<PageKey, readonly { key: PageKey; label: string; admin?: boolean }[]>> =
   (() => {
+    const records = [
+      { key: 'entries', label: '流水' },
+      { key: 'reconcile', label: '对账中心' },
+      { key: 'archive', label: '我的单据' },
+    ] as const;
     const analysis = [
       { key: 'insights', label: '收支分析' },
+      { key: 'products', label: '商品价格' },
       { key: 'budget', label: '预算' },
       { key: 'activities', label: '活动' },
     ] as const;
@@ -60,7 +69,7 @@ export const subPages: Partial<Record<PageKey, readonly { key: PageKey; label: s
       { key: 'users', label: '用户管理', admin: true },
     ] as const;
     const map: Partial<Record<PageKey, readonly { key: PageKey; label: string; admin?: boolean }[]>> = {};
-    for (const group of [analysis, wallets, settings]) for (const p of group) map[p.key] = group;
+    for (const group of [analysis, wallets, settings, records]) for (const p of group) map[p.key] = group;
     return map;
   })();
 

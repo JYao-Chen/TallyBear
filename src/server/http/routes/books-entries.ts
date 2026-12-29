@@ -1,3 +1,6 @@
+import { recordRecognitionCheck } from '@/server/recognition-checks';
+import { applyTransactionChange, transactionForAction } from '@/server/transaction-changes';
+import { listPersonalRecords, savePersonalRecord, similarEntries } from '@/server/entry-records';
 import { attachEntryInstallment } from '@/server/entry-installment';
 import { itemCategoryError } from '@/lib/item-categories';
 import { claimBookVisibility } from '@/server/claim-visibility';
@@ -26,6 +29,76 @@ import { lockBook, validateRefund, insertEntry } from '@/server/ledger';
 import { type Route, methods, uuid } from '../handler';
 
 export const routes: Route[] = [
+  {
+    method: 'PUT',
+    pattern: '/books/:book/classify',
+    auth: 'user',
+    handler: async ({ params: { book }, user, body }) => {
+      const data = z
+        .object({ id: uuid, version: z.number().int(), category: z.string().trim().min(1).max(60) })
+        .parse(body);
+      return NextResponse.json(
+        await transaction(async c => {
+          await lockBook(c, book);
+          const source = await transactionForAction(c, book, data.id);
+          if (source.kind !== 'expense' && source.kind !== 'income') throw new Failure('请在原消费调整分类');
+          if (source.line_items?.some((i: { category?: string }) => i.category))
+            throw new Failure('这笔交易有商品分类，请在详情中修改商品明细');
+          return applyTransactionChange(c, book, user.id, {
+            operation: 'update',
+            transactionId: data.id,
+            version: data.version,
+            category: data.category,
+          });
+        }),
+      );
+    },
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/records',
+    auth: 'user',
+    handler: async ({ params: { book }, user, query }) =>
+      NextResponse.json(await listPersonalRecords(user.id, book, query)),
+  },
+  {
+    method: 'PUT',
+    pattern: '/books/:book/records',
+    auth: 'user',
+    handler: async ({ params: { book }, user, body }) =>
+      NextResponse.json(await savePersonalRecord(user.id, book, body)),
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/similar',
+    auth: 'user',
+    handler: async ({ params: { book }, query }) =>
+      NextResponse.json(
+        await similarEntries(
+          book,
+          uuid.parse(query.get('id')),
+          z.enum(['payee', 'product']).parse(query.get('kind')),
+        ),
+      ),
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/history',
+    auth: 'user',
+    handler: async ({ params: { book }, query }) => {
+      const id = uuid.parse(query.get('id'));
+      return NextResponse.json(
+        (
+          await db.query(
+            `SELECT r.changed_at,r.previous,r.current_value
+      FROM transaction_revisions r JOIN transactions t ON t.id=r.transaction_id AND r.book_id=t.book_id
+      WHERE r.transaction_id=$1 AND r.book_id=$2 AND NOT t.deleted ORDER BY r.id DESC`,
+            [id, book],
+          )
+        ).rows,
+      );
+    },
+  },
   {
     method: 'GET',
     pattern: '/books/:book/transactions',
@@ -65,6 +138,7 @@ export const routes: Route[] = [
           z
             .object({
               action: z.enum(['create', 'skip', 'merge']).default('create'),
+              recognitionJobId: uuid.optional(),
               mergeId: uuid.optional(),
               mergeVersion: z.number().int().optional(),
             })
@@ -190,12 +264,18 @@ export const routes: Route[] = [
           if (e.kind === 'refund' && e.refundOf && destination !== book && !created.includes(e.refundOf)) {
             await member(destination, u, true);
             Object.assign(e, await copyEntryReceipts(c, book, destination, u.id, e, copied));
-            added += await insertEntry(c, destination, u.id, e);
+            const inserted = await insertEntry(c, destination, u.id, e);
+            added += inserted;
+            if (inserted && raw.recognitionJobId)
+              await recordRecognitionCheck(c, book, u.id, raw.recognitionJobId, e);
             continue;
           }
           const count = await insertEntry(c, book, u.id, e);
           added += count;
-          if (count) created.push(e.id);
+          if (count) {
+            created.push(e.id);
+            if (raw.recognitionJobId) await recordRecognitionCheck(c, book, u.id, raw.recognitionJobId, e);
+          }
         }
         const groups = new Map<string, Awaited<ReturnType<typeof selectedGroup>>>();
         for (const id of created) {

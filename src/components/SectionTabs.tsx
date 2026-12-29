@@ -1,4 +1,5 @@
 'use client';
+import { navigateTabs } from '@/ui/navigateTabs';
 import { useId, type ReactNode } from 'react';
 export function SectionTabs({
   label,
@@ -14,23 +15,7 @@ export function SectionTabs({
   const id = useId();
   return (
     <div className="section-tabs">
-      <div
-        role="tablist"
-        aria-label={label}
-        onKeyDown={e => {
-          if (!['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(e.key)) return;
-          const i = items.findIndex(t => t.key === value),
-            next =
-              e.key === 'Home'
-                ? 0
-                : e.key === 'End'
-                  ? items.length - 1
-                  : (i + (e.key === 'ArrowRight' ? 1 : items.length - 1)) % items.length;
-          e.preventDefault();
-          onChange(items[next].key);
-          document.getElementById(id + '-tab-' + items[next].key)?.focus();
-        }}
-      >
+      <div role="tablist" aria-label={label} onKeyDown={navigateTabs}>
         {items.map(t => (
           <button
             type="button"

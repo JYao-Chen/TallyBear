@@ -3,6 +3,7 @@ import { member, type User } from '@/server/access';
 import { accessibleActivity } from '@/server/activities';
 import { handle, uuid, type Route, type UserHandler } from './handler';
 import { routes as session } from './routes/session';
+import { routes as dataCenter } from './routes/data-center';
 import { routes as help } from './routes/help';
 import { routes as memories } from './routes/memories';
 import { routes as personalProfile } from './routes/personal-profile';
@@ -19,6 +20,7 @@ import { routes as searchOptions } from './routes/search-options';
 import { routes as search } from './routes/search';
 import { routes as queueSettings } from './routes/queue-settings';
 import { routes as assistantActions } from './routes/assistant-actions';
+import { routes as categoryRules } from './routes/category-rules';
 import { routes as jobs } from './routes/jobs';
 import { routes as users } from './routes/users';
 import { routes as installments } from './routes/installments';
@@ -52,6 +54,7 @@ function bookAccess(route: Route): Route {
 }
 export const routes: Route<unknown, unknown>[] = [
   ...session,
+  ...dataCenter,
   ...help,
   ...memories,
   ...personalProfile,
@@ -69,6 +72,7 @@ export const routes: Route<unknown, unknown>[] = [
   ...queueSettings,
   ...assistantActions,
   ...jobs,
+  ...categoryRules,
   ...users,
   ...installments,
   ...assets,

@@ -1,3 +1,4 @@
+import { balanceHistory } from '../src/lib/wallet-funds';
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { summarizeWalletFunds, fundRowsPage, type FundEvent } from '../src/lib/wallet-funds';
@@ -111,9 +112,11 @@ test('808.47信用卡还款在全部钱包、单钱包及方向筛选中一致',
   assert.equal(all.summary.inflow, 0);
   assert.equal(all.summary.flowChange, -80847);
   assert.equal(all.summary.closingBalance, 100000);
+  assert.equal(balanceHistory(all, false).at(-1)?.value, 1000);
+  assert.equal(balanceHistory(all, true).at(-1)?.value, 1191.53);
   assert.equal(all.summary.expense, 0);
   assert.deepEqual(all.daily, [
-    { date: '2026-10-04', inflow: 0, outflow: 80847, adjustment: 0, delta: -80847 },
+    { date: '2026-10-04', inflow: 0, outflow: 80847, adjustment: 0, delta: -80847, balanceDelta: 0 },
   ]);
   for (const flow of ['out', 'repayment'])
     assert.equal(fundRowsPage(all.rows, new URLSearchParams({ flow })).count, 1);
@@ -155,4 +158,35 @@ test('信用卡消费和退款只改变负债；还款改变现金，净资产�
   const later = summarizeWalletFunds(events, accounts, '2026-10-05', '2026-10-31');
   assert.equal(later.summary.cashOpeningBalance, 95000);
   assert.equal(later.summary.openingBalance, 92000);
+});
+
+test('net worth bridge reconciles asset, debt and transfer movements independently of row order', () => {
+  const { summary } = summarizeWalletFunds(
+    [
+      event('repay', 'transfer', 500, { targetId: 'b', targetType: 'credit' }),
+      event('card', 'expense', 800, { sourceId: 'b' }),
+      event('before', 'expense', 700, { date: '2026-09-29', sourceId: 'b' }),
+      event('correction', 'adjustment', 100),
+      event('outside', 'transfer', 200, { targetId: 'c', contribution: true }),
+      event('cash', 'income', 500),
+    ],
+    [
+      { id: 'a', opening: 3000 },
+      { id: 'b', opening: 0, type: 'credit' },
+    ],
+    '2026-10-01',
+    '2026-10-31',
+  );
+  assert.equal(summary.openingDebts, 700);
+  assert.equal(summary.closingDebts, 1000);
+  assert.equal(summary.openingAssets, 3000);
+  assert.equal(summary.closingAssets, 2900);
+  assert.equal(summary.balanceChange, -400);
+  assert.equal(summary.closingAssets - summary.closingDebts, summary.closingBalance);
+  assert.equal(
+    Object.values(summary.effects).reduce((a, b) => a + b, 0),
+    summary.balanceChange,
+  );
+  assert.equal(summary.effects.transfer, 0);
+  assert.equal(summary.effects.contribution, -200);
 });

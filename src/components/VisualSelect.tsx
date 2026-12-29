@@ -48,7 +48,7 @@ export function SymbolIcon({
   still?: boolean;
 }) {
   const { t: tr, locale } = useI18n();
-  const { theme } = useTheme();
+  const { theme, display, reduceMotion } = useTheme();
   if (theme === 'minimal' && icon.startsWith('sticker:')) {
     const Icon = fallback === 'user' ? UserRound : Tag;
     return (
@@ -64,7 +64,7 @@ export function SymbolIcon({
       </span>
     );
   const id = icon.startsWith('sticker:') ? icon.slice(8) : '';
-  if (id && stickers.includes(id) && still)
+  if (id && stickers.includes(id) && (still || reduceMotion || display.still))
     return (
       <span className={styles.symbol} style={{ width: size, height: size }}>
         <img
@@ -154,7 +154,7 @@ export function VisualSelect({
       <CategoryIcon name={o.label} size={30} />
     ) : undefined;
   if (grid) {
-    const visible = open ? options : options.filter((o, i) => i < 5 || o.value === selected);
+    const visible = options.filter((o, i) => i < 5 || o.value === selected);
     return (
       <div className={styles.categories} role="group" aria-label={tr(label)}>
         {visible.map(o => (
@@ -173,9 +173,31 @@ export function VisualSelect({
           </Button>
         ))}
         {options.length > 5 && (
-          <Button aria-expanded={open} onClick={() => setOpen(!open)}>
-            {tr(open ? '收起更多分类' : '全部分类')}
+          <Button
+            aria-expanded={open}
+            aria-haspopup="dialog"
+            disabled={disabled}
+            onClick={() => setOpen(true)}
+          >
+            {tr('全部分类')}
           </Button>
+        )}
+        {open && (
+          <ChoicePicker
+            title={tr(label)}
+            options={options.map(o => ({
+              ...o,
+              label: tr(o.label),
+              icon: o.icon ? <SymbolIcon icon={o.icon} size={26} still /> : icon(o),
+            }))}
+            value={selected}
+            onClose={() => setOpen(false)}
+            onSelect={v => {
+              setLocal(v);
+              onChange?.(v);
+              setOpen(false);
+            }}
+          />
         )}
       </div>
     );

@@ -2,13 +2,14 @@ import { dispatchMemory, runMemoryJob } from './memory-worker';
 import { deployment } from '@/lib/deployment';
 import { checkDeploymentCurrency } from './deployment';
 import { translate, language } from '@/lib/i18n';
+import { expireUserHistory } from './data-center';
 import { cleanupReceipts } from './receipts';
 import { testModelConnections } from './connection-test';
 import { updateThinking } from '@/lib/thinking';
-import { db, transaction } from './db';
+import { db, transaction, withActor } from './db';
 import { member, type User } from './access';
 import { recognize } from './recognize';
-import { chatEvidence } from '@/lib/chat-context';
+import { chatEvidence, mayReuseTurn } from '@/lib/chat-context';
 import { chatVisibleText, hasChatResult } from '@/lib/chat-visible-text';
 import { runFinanceAgent } from './finance-agent';
 import { withModelScope } from './ai';
@@ -21,6 +22,9 @@ export async function cleanupExpiredSessions() {
 }
 
 export async function executeJob(job: any) {
+  return withActor(job.user_id, () => executeScopedJob(job));
+}
+async function executeScopedJob(job: any) {
   const controller = new AbortController();
   const signal = AbortSignal.any([controller.signal, AbortSignal.timeout(15 * 60 * 1000)]);
   const checkpoint = {
@@ -145,6 +149,8 @@ export async function executeJob(job: any) {
         { signal, onDelta: t => emit('delta', t), onStage: s => emit('status', s), checkpoint },
         user.id,
       );
+      if (job.payload.images?.length || job.payload.image)
+        for (const entry of result.entries) entry.recognitionJobId = job.id;
       if (job.payload.intent === 'record' && job.payload.trackIntake) {
         result.intakeSource = {
           text: job.payload.text,
@@ -169,15 +175,26 @@ export async function executeJob(job: any) {
       const accessible = (await db.query('SELECT book_id FROM members WHERE user_id=$1', [user.id])).rows.map(
         r => r.book_id,
       );
-      const prior = (
-        await db.query(
-          "SELECT question,answer,artifacts FROM finance_turns WHERE conversation_id=$1 AND status='complete' ORDER BY created_at DESC LIMIT 6",
-          [b.id],
-        )
-      ).rows.reverse();
+      const allowed: string[] = b.analysisBooks ?? accessible;
+      if (!allowed.length || allowed.some(id => !accessible.includes(id)))
+        throw new Error('所选账本权限已变化，请重新选择');
+      const prior =
+        b.includePrior === false
+          ? []
+          : (
+              await db.query(
+                "SELECT question,answer,artifacts FROM finance_turns WHERE conversation_id=$1 AND status='complete' ORDER BY created_at DESC LIMIT 6",
+                [b.id],
+              )
+            ).rows
+              .filter(turn => mayReuseTurn(turn, allowed, !!b.restricted))
+              .reverse();
       result = await runFinanceAgent({
         turnId: job.id,
-        analysisBooks: b.analysisBooks,
+        analysisBooks: allowed,
+        focus: b.focus,
+        restricted: !!b.restricted,
+        includePrior: b.includePrior !== false,
         previousImages: b.previousImages,
         previousActions: b.previousActions,
         profileContext: b.profileContext,
@@ -192,7 +209,7 @@ export async function executeJob(job: any) {
           (b.actionId ? '\n用户正在修改待确认卡片 actionId=' + b.actionId : ''),
         month: b.month,
         images: b.images,
-        historyEvidence: prior.map(t => chatEvidence(t, accessible)),
+        historyEvidence: prior.map(t => chatEvidence(t, allowed)),
         history: prior.flatMap(t => [
           { role: 'user' as const, content: t.question },
           { role: 'assistant' as const, content: chatVisibleText(t.answer) },
@@ -247,6 +264,26 @@ export async function executeJob(job: any) {
     });
   }
 }
+const imageJob = `kind IN ('assistant','chat') AND (coalesce(payload->>'image','')<>'' OR payload->'images'->0 IS NOT NULL)`;
+
+export async function nextJob(imageLimit: number) {
+  return transaction(async c => {
+    const job = (
+      await c.query(
+        `SELECT * FROM ai_jobs WHERE status='queued'
+      AND (kind<>'memory' OR NOT EXISTS(SELECT 1 FROM ai_jobs running WHERE running.kind='memory' AND running.status='running'))
+      AND (NOT (${imageJob}) OR (SELECT count(*) FROM ai_jobs WHERE status='running' AND ${imageJob})<$1)
+      ORDER BY (kind='memory'),created_at,id FOR UPDATE SKIP LOCKED LIMIT 1`,
+        [imageLimit],
+      )
+    ).rows[0];
+    if (job)
+      await c.query("UPDATE ai_jobs SET status='running',stage='正在准备',started_at=now() WHERE id=$1", [
+        job.id,
+      ]);
+    return job;
+  });
+}
 export async function startWorker() {
   // One scheduler owns the global concurrency limit, including during deployments.
   const lock = await db.connect();
@@ -280,6 +317,7 @@ export async function startWorker() {
       if (Date.now() >= nextSessionCleanup) {
         try {
           await cleanupExpiredSessions();
+          await expireUserHistory();
         } catch (e) {
           console.error('Session cleanup failed:', e instanceof Error ? e.message : 'unknown');
         }
@@ -295,23 +333,11 @@ export async function startWorker() {
           nextReceiptCleanup = Date.now() + 60000;
         }
       }
-      const limit = Number(
-        (await db.query('SELECT concurrency FROM ai_queue_settings WHERE id=1')).rows[0].concurrency,
-      );
-      while (active.size < limit && !stopping) {
-        const job = await transaction(async c => {
-          const j = (
-            await c.query(
-              "SELECT * FROM ai_jobs WHERE status='queued' AND (kind<>'memory' OR NOT EXISTS(SELECT 1 FROM ai_jobs running WHERE running.kind='memory' AND running.status='running')) ORDER BY (kind='memory'),created_at FOR UPDATE SKIP LOCKED LIMIT 1",
-            )
-          ).rows[0];
-          if (j)
-            await c.query(
-              "UPDATE ai_jobs SET status='running',stage='正在准备',started_at=now() WHERE id=$1",
-              [j.id],
-            );
-          return j;
-        });
+      const { concurrency, image_concurrency } = (
+        await db.query('SELECT concurrency,image_concurrency FROM ai_queue_settings WHERE id=1')
+      ).rows[0];
+      while (active.size < concurrency && !stopping) {
+        const job = await nextJob(image_concurrency);
         if (!job) break;
         const work = executeJob(job)
           .catch(async () => {

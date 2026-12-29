@@ -80,7 +80,7 @@ export async function unifiedExpenseSource(
    EXISTS(SELECT 1 FROM cost_source_claims s JOIN transactions t ON COALESCE(t.event_id,t.id)=s.event_id WHERE s.project_id=p.id AND t.book_id=ANY($1::uuid[]))
    OR EXISTS(SELECT 1 FROM cost_project_members m WHERE m.project_id=p.id AND m.display_book_id=ANY($1::uuid[]))
    OR EXISTS(SELECT 1 FROM cost_project_members m JOIN books b ON b.owner_id=m.user_id AND b.kind='private' WHERE m.project_id=p.id AND m.display_book_id IS NULL AND b.id=ANY($1::uuid[]))
-  )), sources AS (
+  )), sources AS MATERIALIZED (
       SELECT s.project_id,s.transaction_id,COALESCE(t.event_id,t.id) AS event,t.account_id,to_char(t.date,'YYYY-MM-DD') AS date,
         (NOT t.deleted AND t.kind=s.kind AND a.owner_id=p.owner_id AND m.role<>'viewer'
          AND t.account_id=s.account_id AND t.date=s.date
@@ -97,7 +97,7 @@ export async function unifiedExpenseSource(
       FROM cost_source_claims s JOIN selected_projects p ON p.id=s.project_id
       LEFT JOIN transactions t ON t.id=s.transaction_id LEFT JOIN accounts a ON a.id=t.account_id
       LEFT JOIN members m ON m.book_id=t.book_id AND m.user_id=p.owner_id
-      WHERE NOT p.active_stale), eligible_members AS (
+      WHERE NOT p.active_stale), eligible_members AS MATERIALIZED (
       SELECT m.project_id,m.user_id,COALESCE(m.display_book_id,(SELECT b.id FROM books b JOIN members bm ON bm.book_id=b.id AND bm.user_id=m.user_id WHERE b.owner_id=m.user_id AND b.kind='private' ORDER BY b.created_at,b.id LIMIT 1)) AS book_id
       FROM cost_project_members m JOIN selected_projects p ON p.id=m.project_id WHERE NOT p.active_stale
       AND (m.user_id=p.owner_id OR EXISTS(SELECT 1 FROM family_members f WHERE f.family_id=p.family_id AND f.user_id=m.user_id)))

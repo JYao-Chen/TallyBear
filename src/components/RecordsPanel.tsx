@@ -1,4 +1,15 @@
 'use client';
+import { LoadingRows, ReadFailure } from '@/ui/LoadState';
+import { api } from '@/lib/client-api';
+import { useResource } from '@/hooks/useResource';
+import Link from 'next/link';
+import { pathForPage } from '@/lib/routes';
+import type { ReportView } from '@/lib/report-view';
+import { SpendingPatterns } from './SpendingPatterns';
+import { SpendingCalendar } from './SpendingCalendar';
+import { SavedFilters } from './SavedFilters';
+import { PeriodDigest } from './PeriodDigest';
+import { PeriodReview } from './PeriodReview';
 import { SectionTabs } from './SectionTabs';
 import { DetailSortSelect } from './DetailSortSelect';
 import type { DetailSort } from '@/lib/detail-sort';
@@ -43,6 +54,8 @@ import { LIST_PAGE_SIZE } from '@/lib/pagination';
 export type ReportScope = 'book' | 'personal_wallet' | 'personal_expense';
 export type AnalysisResult = { report: LedgerReport; from: string; to: string; query: string };
 export function RecordsPanel({
+  remember,
+  userId,
   book,
   month,
   revision,
@@ -72,6 +85,8 @@ export function RecordsPanel({
   onReconcile,
   initialView = 'overview',
 }: {
+  userId: string;
+  remember: ReportView;
   currentBook?: string;
   onPeriodChange?: (range: ReportRange) => void;
   onBooksChange?: (ids: string[]) => void;
@@ -102,71 +117,101 @@ export function RecordsPanel({
   onReportChange?: (value: AnalysisResult) => void;
 }) {
   const { t: tr } = useI18n();
-  const [view, setView] = useState<string>(initialView);
-  const [sort, setSort] = useState<DetailSort>('date_desc');
+  const viewScope = [scope, basis, ...(bookIds || [book])].join('/');
+  const [previous] = useState(() => (remember.filters?.scope === viewScope ? remember.filters : undefined));
+  const scroll = useRef(previous ? remember.scroll : undefined);
+  const [view, setView] = useState<string>(previous?.view ?? initialView);
+  const [sort, setSort] = useState<DetailSort>(previous?.sort ?? 'date_desc');
   const [selecting, setSelecting] = useState(false),
     [selection, setSelection] = useState<Set<string>>(new Set());
-  const [personalAccounts, setPersonalAccounts] = useState<(AccountIdentity & { id: string })[]>([]),
-    [personalCategories, setPersonalCategories] = useState<{ name: string }[]>([]);
   const [restored, setRestored] = useState(0);
   const range = monthRange(month);
   const [localRange, setLocalRange] = useState(range);
   const { from, to } = dateRange || localRange;
-  const [kind, setKind] = useState('all'),
-    [account, setAccount] = useState('all'),
-    [category, setCategory] = useState<string[]>([]),
-    [q, setQ] = useState(''),
-    [search, setSearch] = useState(''),
-    [offset, setOffset] = useState(0),
+  const [kind, setKind] = useState(previous?.kind ?? 'all'),
+    [account, setAccount] = useState(previous?.account ?? 'all'),
+    [category, setCategory] = useState<string[]>(previous?.category ?? []),
+    [q, setQ] = useState(previous?.q ?? ''),
+    [search, setSearch] = useState(previous?.q ?? ''),
+    [offset, setOffset] = useState(previous?.offset ?? 0),
     [report, setReport] = useState<LedgerReport | null>(null),
     [loading, setLoading] = useState(false),
     [error, setError] = useState(''),
     [exporting, setExporting] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
   const [more, setMore] = useState(false);
-  const [amounts, setAmounts] = useState({ min: '', max: '' });
+  const [amounts, setAmounts] = useState(previous?.amounts ?? { min: '', max: '' });
   const [draftAmounts, setDraftAmounts] = useState(amounts);
   const [amountError, setAmountError] = useState('');
   const entries = initialView === 'entries' && !!onPeriodChange;
+  const filterKey =
+    'tallybear:filters:' + userId + ':' + scope + ':' + [...(bookIds || [book])].sort().join(',');
+  const [calendar, setCalendar] = useState(previous?.calendar ?? false);
+  const [dense, setDense] = useState(previous?.dense ?? false);
   const top = useRef<HTMLElement>(null);
   useEffect(() => {
-    const value = monthRange(month);
-    setLocalRange(value);
-    setOffset(0);
-  }, [month]);
+    remember.filters = {
+      view,
+      sort,
+      kind,
+      account,
+      category,
+      q,
+      offset,
+      amounts,
+      dense,
+      calendar,
+      scope: viewScope,
+    };
+  }, [view, sort, kind, account, category, q, offset, amounts, dense, calendar, remember, viewScope]);
   useEffect(() => {
+    if (!report || loading) return;
+    const target = scroll.current;
+    const pathname = location.pathname;
+    const capture = () => {
+      if (location.pathname === pathname) remember.scroll = window.scrollY;
+    };
+    const frame = requestAnimationFrame(() => {
+      if (target !== undefined) {
+        window.scrollTo({ top: target, behavior: 'instant' });
+        scroll.current = undefined;
+      }
+      capture();
+      window.addEventListener('scroll', capture, { passive: true });
+    });
+    return () => {
+      cancelAnimationFrame(frame);
+      window.removeEventListener('scroll', capture);
+    };
+  }, [report, loading, remember]);
+  useEffect(() => {
+    if (q === search) return;
     const timer = setTimeout(() => {
       setSearch(q);
       setOffset(0);
     }, 300);
     return () => clearTimeout(timer);
-  }, [q]);
+  }, [q, search]);
   const externalOptions = scope !== 'book' || (bookIds?.length || 0) > 1 || book !== currentBook;
-  useEffect(() => {
-    if (!externalOptions) return;
-    const controller = new AbortController();
-    Promise.all([
-      entries ? Promise.resolve([]) : fetch('/api/assets', { signal: controller.signal }).then(r => r.json()),
-      fetch('/api/search-options?book=' + (entries && bookIds?.length === 1 ? book : 'all'), {
-        signal: controller.signal,
-      }).then(r => r.json()),
-    ])
-      .then(([assetRows, options]) => {
-        if (controller.signal.aborted) return;
-        setPersonalAccounts(
-          entries ? options.accounts || [] : assetRows.filter((a: any) => a.ownership === 'personal'),
-        );
-        setPersonalCategories((options.categories || []).map((name: string) => ({ name })));
-      })
-      .catch(() => {});
-    return () => controller.abort();
-  }, [externalOptions, book, scope, bookIds?.join(','), revision, entries]);
+  const assets = useResource<(AccountIdentity & { id: string; ownership: string })[]>(
+    externalOptions && !entries ? 'assets' : null,
+    revision,
+  );
+  const choices = useResource<{ accounts: (AccountIdentity & { id: string })[]; categories: string[] }>(
+    externalOptions ? 'search-options?book=' + (entries && bookIds?.length === 1 ? book : 'all') : null,
+    revision,
+  );
+  const personalAccounts = entries
+    ? (choices.data?.accounts ?? [])
+    : (assets.data?.filter(a => a.ownership === 'personal') ?? []);
+  const personalCategories = choices.data?.categories.map(name => ({ name })) ?? [];
   const queryParams = new URLSearchParams({
     from,
     to,
     sort,
     kind,
     account,
+    ...(entries ? { compact: '1' } : {}),
     q: search,
     offset: String(offset),
     limit: String(LIST_PAGE_SIZE),
@@ -191,10 +236,8 @@ export function RecordsPanel({
       setReport(null);
       return;
     }
-    fetch('/api/books/' + book + '/report?' + query, { signal: controller.signal })
-      .then(async r => {
-        const value = await r.json();
-        if (!r.ok) throw new Error(value.error);
+    api<LedgerReport>('books/' + book + '/report?' + query, 'GET', undefined, controller.signal)
+      .then(value => {
         if (controller.signal.aborted) return;
         if (offset && offset >= value.totals.count) {
           setOffset(Math.max(0, Math.floor((value.totals.count - 1) / LIST_PAGE_SIZE) * LIST_PAGE_SIZE));
@@ -217,8 +260,10 @@ export function RecordsPanel({
       });
     return () => controller.abort();
   }, [book, query, revision, restored]);
+  const lastPeriod = useRef(from + to);
   useEffect(() => {
-    setOffset(0);
+    if (lastPeriod.current !== from + to) setOffset(0);
+    lastPeriod.current = from + to;
   }, [from, to]);
   useEffect(() => {
     setSelection(new Set());
@@ -268,6 +313,8 @@ export function RecordsPanel({
   };
   const filterFields = (
     <div className={s.fields}>
+      {assets.error && <ReadFailure error={assets.error} retry={assets.retry} />}
+      {choices.error && <ReadFailure error={choices.error} retry={choices.retry} />}
       <Select
         aria-label={tr('收支类型')}
         value={kind}
@@ -362,12 +409,11 @@ export function RecordsPanel({
         </div>
       )}
       {loading ? (
-        <div className={s.status} role="status">
-          {tr('正在查找记录…')}
-        </div>
+        <LoadingRows count={5} />
       ) : report?.rows.length ? (
         <TransactionList
           rows={report.rows}
+          daily={report.daily}
           shared={scope !== 'book' || shared}
           showBook={scope !== 'book' || (bookIds?.length || 0) > 1}
           onSelect={onSelect}
@@ -383,7 +429,27 @@ export function RecordsPanel({
           }
         />
       ) : (
-        !error && <EmptyState title={tr('这个范围内暂无记录，可以调整日期或筛选条件。')} />
+        !error && (
+          <EmptyState
+            pose="peek"
+            title={tr('暂无匹配流水')}
+            action={
+              <div className={s.actions}>
+                {category.length ||
+                search ||
+                amounts.min ||
+                amounts.max ||
+                account !== 'all' ||
+                kind !== 'all' ? (
+                  <Button onClick={clear}>{tr('清除筛选')}</Button>
+                ) : (
+                  <Button onClick={() => setFiltersOpen(true)}>{tr('筛选')}</Button>
+                )}
+                {canWrite && <Link href={pathForPage('entry')}>{tr('记一笔')}</Link>}
+              </div>
+            }
+          />
+        )
       )}
       {report && report.totals.count > LIST_PAGE_SIZE && (
         <div className={s.actions}>
@@ -462,6 +528,7 @@ export function RecordsPanel({
   return (
     <section
       id="analysis-records"
+      data-dense={dense || undefined}
       aria-label={tr('收支明细')}
       className={overview ? s.analysisPanel : s.panel}
       ref={top}
@@ -545,6 +612,20 @@ export function RecordsPanel({
       </div>
       <Sheet open={more} title={tr('更多')} onClose={() => setMore(false)}>
         <div className={s.menu}>
+          {entries && (
+            <button
+              type="button"
+              className={s.menuItem}
+              aria-pressed={dense}
+              onClick={() => {
+                setDense(v => !v);
+                setMore(false);
+              }}
+            >
+              <ListChecks size={18} />
+              {tr(dense ? '舒适行距' : '紧凑行距')}
+            </button>
+          )}
           {scope === 'book' && (!bookIds || bookIds.length === 1) && (
             <AttentionRecords
               book={book}
@@ -559,6 +640,7 @@ export function RecordsPanel({
               type="button"
               className={s.menuItem}
               onClick={() => {
+                setCalendar(false);
                 setSelecting(true);
                 setMore(false);
               }}
@@ -627,6 +709,23 @@ export function RecordsPanel({
             }
           >
             <div className={s.fields}>
+              <SavedFilters
+                key={filterKey}
+                storageKey={filterKey}
+                current={{ kind, q, account, category, amounts: draftAmounts, sort }}
+                onApply={p => {
+                  setKind(p.kind);
+                  setQ(p.q);
+                  setSearch(p.q);
+                  setAccount(p.account);
+                  setCategory(p.category);
+                  setAmounts(p.amounts);
+                  setDraftAmounts(p.amounts);
+                  setSort(p.sort);
+                  setOffset(0);
+                  setFiltersOpen(false);
+                }}
+              />
               {overview ? searchField : scopeControls}
               {onBooksChange && bookIds && (
                 <fieldset>
@@ -655,17 +754,16 @@ export function RecordsPanel({
                 </fieldset>
               )}
               {filterFields}
-              {entries &&
-                (['min', 'max'] as const).map(k => (
-                  <label key={k}>
-                    {tr(k === 'min' ? '最低金额（元）' : '最高金额（元）')}
-                    <Input
-                      inputMode="decimal"
-                      value={draftAmounts[k]}
-                      onChange={e => setDraftAmounts(v => ({ ...v, [k]: e.target.value }))}
-                    />
-                  </label>
-                ))}
+              {(['min', 'max'] as const).map(k => (
+                <label key={k}>
+                  {tr(k === 'min' ? '最低金额（元）' : '最高金额（元）')}
+                  <Input
+                    inputMode="decimal"
+                    value={draftAmounts[k]}
+                    onChange={e => setDraftAmounts(v => ({ ...v, [k]: e.target.value }))}
+                  />
+                </label>
+              ))}
               {amountError && (
                 <p role="alert" className={s.error}>
                   {tr(amountError)}
@@ -700,11 +798,7 @@ export function RecordsPanel({
           </Button>
         </>
       )}
-      {error && (
-        <p role="alert" className={s.error}>
-          {tr(error)}
-        </p>
-      )}
+      {error && <ReadFailure error={error} retry={() => setRestored(v => v + 1)} />}
       {(!periodOnly || entries) && !!report?.excludedCosts?.length && (
         <aside className={s.notice}>
           {tr('部分分摊的原账单已变化，暂按原付款统计，请在计划与分摊中重新核对。')}
@@ -721,9 +815,24 @@ export function RecordsPanel({
             </Stat>
           </div>
           {totals && (
-            <small className={s.status}>
-              {tr('匹配')} {totals.count} {tr('笔')} · {tr('含退款')} <Money value={totals.refund} />
-            </small>
+            <div className={s.statusRow}>
+              <small className={s.status}>
+                {tr('匹配')} {totals.count} {tr('笔')} · {tr('含退款')} <Money value={totals.refund} />
+              </small>
+              {entries && (
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  aria-pressed={calendar}
+                  onClick={() => {
+                    setCalendar(!calendar);
+                    setSelecting(false);
+                  }}
+                >
+                  {tr(calendar ? '返回流水' : '消费日历')}
+                </Button>
+              )}
+            </div>
           )}
           {scope === 'personal_expense' && report?.familyContribution !== undefined && (
             <p>
@@ -740,8 +849,54 @@ export function RecordsPanel({
           onChange={setView}
           items={[
             { key: 'overview', label: tr('概览'), content: overview },
+            {
+              key: 'review',
+              label: tr('变化归因'),
+              content:
+                view === 'review' && report ? (
+                  <PeriodReview
+                    book={book}
+                    query={query}
+                    report={report}
+                    range={{ from, to }}
+                    onSelect={onSelect}
+                  />
+                ) : null,
+            },
+            {
+              key: 'digest',
+              label: tr('回顾'),
+              content:
+                view === 'digest' && report ? (
+                  <PeriodDigest book={book} query={query} report={report} onSelect={onSelect} />
+                ) : null,
+            },
+            {
+              key: 'patterns',
+              label: tr('洞察'),
+              content:
+                view === 'patterns' && report ? (
+                  <SpendingPatterns
+                    key={query}
+                    book={book}
+                    query={query}
+                    report={report}
+                    onSelect={onSelect}
+                  />
+                ) : null,
+            },
             { key: 'entries', label: tr('明细'), content: list },
           ]}
+        />
+      ) : entries && calendar && report ? (
+        <SpendingCalendar
+          key={from + to}
+          from={from}
+          to={to}
+          book={book}
+          query={query}
+          daily={report.daily}
+          onSelect={onSelect}
         />
       ) : (
         list

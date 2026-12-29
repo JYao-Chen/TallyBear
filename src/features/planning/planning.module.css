@@ -1,0 +1,20 @@
+.section,.form,.form label,.record {display:grid;gap:var(--space-3);grid-template-columns:minmax(0,1fr);min-width:0;}
+.section {margin-block:var(--space-4);}
+.form label {gap:6px;}
+.form p,.copy {margin:0;color:var(--muted);font-size:var(--text-sm);line-height:1.6;}
+.form [role=alert],.warning {color:var(--danger);}
+.row,.buttons {display:flex;align-items:center;flex-wrap:wrap;gap:8px;overflow-wrap:anywhere;}
+.row {justify-content:space-between;font-size:var(--text-md);}
+.buttons {justify-content:flex-end;}
+.record {padding-block:var(--space-4);border-bottom:1px solid var(--line);}
+.record:last-child {border-bottom:none;}
+.record progress {width:100%;accent-color:var(--accent);height:10px;}
+.row strong svg {vertical-align:middle;color:var(--accent);}
+.row span,.row strong {max-width:100%;white-space:normal;overflow-wrap:anywhere;}
+.grid {display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,325px),1fr));gap:var(--space-3);}
+.form button,.record button {min-height:var(--touch);white-space:normal;}
+.calendar {border-top:1px solid var(--line);padding-block:12px;}
+.calendar summary {cursor:pointer;font-size:var(--text-md);min-height:44px;align-content:center;color:var(--accent);font-weight:600;}
+.calendar button[aria-pressed=true]{background:var(--accent-soft);border-color:var(--accent);}
+.calendar .row {padding-block:12px;border-bottom:1px solid var(--line);}
+.calendar .row>span:first-of-type{flex:1;}

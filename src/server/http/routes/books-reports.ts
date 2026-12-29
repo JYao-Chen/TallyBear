@@ -1,3 +1,8 @@
+import { financeDimensions } from '@/lib/finance-query';
+import { statements, changeStatement } from '@/server/statement-batches';
+import { recordingDate } from '@/lib/entry-time';
+import { recurringCandidates, type Charge } from '@/lib/recurring';
+import { productPrices, setLabels } from '@/server/product-prices';
 import { claimBookVisibility } from '@/server/claim-visibility';
 import { detailOrder, detailSorts } from '@/lib/detail-sort';
 import { itemReport } from '@/server/finance-items';
@@ -25,6 +30,71 @@ async function reportBooks(book: string, requested: string[], user: User) {
 export const routes: Route[] = [
   {
     method: 'GET',
+    pattern: '/books/:book/brief',
+    auth: 'user',
+    handler: async ({ params: { book }, user }) => {
+      return NextResponse.json(
+        (
+          await db.query(
+            `SELECT
+    (SELECT count(*)::int FROM transactions t WHERE t.book_id=$1 AND NOT t.deleted AND kind='refund' AND refund_of IS NULL AND ${claimBookVisibility()}) refunds,
+    (SELECT COALESCE(sum((summary->>'pending')::int),0)::int FROM statement_batches WHERE book_id=$1 AND user_id=$2 AND state='review') pending,
+    (SELECT count(*)::int FROM ai_jobs WHERE book_id=$1 AND user_id=$2 AND kind='assistant' AND status IN ('queued','running')) tasks`,
+            [book, user.id],
+          )
+        ).rows[0],
+      );
+    },
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/reconciliation',
+    auth: 'user',
+    handler: async ({ params: { book }, query, user }) =>
+      NextResponse.json(await statements(book, user, query)),
+  },
+  {
+    method: 'POST',
+    pattern: '/books/:book/reconciliation',
+    auth: 'user',
+    handler: async ({ params: { book }, user, body }) =>
+      NextResponse.json(await changeStatement(book, user, body)),
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/recurring',
+    auth: 'user',
+    handler: async ({ params: { book }, user }) => {
+      const today = recordingDate();
+      const { rows } = await db.query<Charge>(
+        `SELECT t.id,t.payee,t.category,t.account_id AS "accountId",t.amount::float8 AS amount,to_char(t.date,'YYYY-MM-DD') AS date
+      FROM transactions t JOIN accounts a ON t.account_id=a.id
+      WHERE t.book_id=$1 AND a.owner_id=$2 AND t.created_by=$2 AND NOT a.archived
+      AND NOT t.deleted AND t.kind='expense' AND t.date BETWEEN $3::date-115 AND $3::date AND t.payee<>''
+      AND ${claimBookVisibility()}
+      AND NOT EXISTS (SELECT 1 FROM bill_schedules s WHERE s.user_id=$2 AND s.book_id=$1
+        AND s.value->>'accountId'=t.account_id::text AND s.value->>'payee'=t.payee)`,
+        [book, user.id, today],
+      );
+      return NextResponse.json(recurringCandidates(rows, today));
+    },
+  },
+  {
+    method: 'GET',
+    pattern: '/books/:book/products',
+    auth: 'user',
+    handler: async ({ params: { book }, user, query }) =>
+      NextResponse.json(await productPrices(book, user.id, query)),
+  },
+  {
+    method: 'PUT',
+    pattern: '/books/:book/products',
+    auth: 'user',
+    handler: async ({ params: { book }, user, body }) =>
+      NextResponse.json(await setLabels(book, user.id, body)),
+  },
+  {
+    method: 'GET',
     pattern: '/books/:book/chart-details',
     auth: 'user',
     handler: async ({ user: u, query }) => {
@@ -34,7 +104,13 @@ export const routes: Route[] = [
       for (const id of ids) await member(id, u);
       if (metric && ['item_amount', 'unit_price', 'quantity'].includes(metric))
         return NextResponse.json(
-          await itemReport(ids, p, u.id, metric as 'item_amount' | 'unit_price' | 'quantity'),
+          await itemReport(
+            ids,
+            p,
+            u.id,
+            metric as 'item_amount' | 'unit_price' | 'quantity',
+            z.enum(financeDimensions).parse(p.get('dimension') || 'product'),
+          ),
         );
       if (p.get('scope') === 'personal_wallet') return NextResponse.json(await personalWalletReport(u.id, p));
       if (p.get('scope') === 'personal_expense')

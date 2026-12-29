@@ -7,3 +7,5 @@ export const EntryDetailContext = createContext<
 export function useEntryDetail() {
   return useContext(EntryDetailContext);
 }
+
+export const EntryMenuContext = createContext<((row: LedgerRow) => void) | null>(null);

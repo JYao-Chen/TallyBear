@@ -33,9 +33,35 @@ export async function sessionUser(token: string | undefined): Promise<User> {
   if (!rows[0]) throw new Failure('登录已过期，请重新登录', 401);
   return rows[0];
 }
-export async function session(id: string) {
+export function deviceLabel(agent: string) {
+  const platform = /iPhone|iPad|iPod/i.test(agent)
+    ? 'iOS'
+    : /Android/i.test(agent)
+      ? 'Android'
+      : /Windows/i.test(agent)
+        ? 'Windows'
+        : /Macintosh/i.test(agent)
+          ? 'macOS'
+          : /Linux/i.test(agent)
+            ? 'Linux'
+            : '';
+  const browser = /Edg[A-Za-z]*\//.test(agent)
+    ? 'Edge'
+    : /Firefox|FxiOS/.test(agent)
+      ? 'Firefox'
+      : /Chrome|CriOS/.test(agent)
+        ? 'Chrome'
+        : /Safari/.test(agent)
+          ? 'Safari'
+          : '';
+  return [browser, platform].filter(Boolean).join(' · ') || null;
+}
+export async function session(id: string, agent: string) {
   const token = randomBytes(32).toString('hex');
-  await db.query("INSERT INTO sessions VALUES($1,$2,now()+interval '7 days')", [sessionDigest(token), id]);
+  await db.query(
+    "INSERT INTO sessions(id,user_id,expires_at,device,signed_in_at) VALUES($1,$2,now()+interval '7 days',$3,now())",
+    [sessionDigest(token), id, deviceLabel(agent)],
+  );
   (await cookies()).set('bubu_session', token, {
     httpOnly: true,
     sameSite: 'lax',

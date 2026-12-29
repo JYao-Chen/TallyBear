@@ -1,4 +1,5 @@
 'use client';
+import { useMask } from './ThemeProvider';
 import { participantAvatar } from '@/ui/participantAvatar';
 import {
   Button,
@@ -15,13 +16,15 @@ import {
 } from '@/ui';
 import s from './FamiliesPage.module.css';
 import { HomeFamilyInbox } from './HomeFamilyInbox';
+import { SavingGoals } from '@/features/planning/SavingGoals';
 import { FamilyFinance, FamilyOverview } from './FamilyFinance';
 import { PagedList } from './PagedList';
 
 import { useI18n } from './LanguageProvider';
 import { useEffect, useState } from 'react';
 import { Plus, Users, BookOpen, ArrowLeft, Link2, Settings2, Mail } from 'lucide-react';
-import { Avatar, AvatarField } from './ManagementPages';
+import { Avatar } from './BookIdentity';
+import { AvatarField } from './ManagementPages';
 import { SymbolIcon } from './VisualSelect';
 import { FormSelect } from './FormSelect';
 
@@ -59,6 +62,7 @@ export function FamiliesPage({
   onOpenBook: (id: string) => void;
   onManageBooks: () => void;
 }) {
+  const mask = useMask();
   const { t: tr } = useI18n();
   const toast = useToast();
   const [revision, setRevision] = useState(0);
@@ -167,6 +171,7 @@ export function FamiliesPage({
         </p>
       )}
       {detail && <FamilyOverview key={detail.id} family={detail.id} revision={revision} />}
+      {detail && <SavingGoals key={'goals-' + detail.id} family={detail.id} revision={revision} />}
       {!loading && <HomeFamilyInbox compact={false} revision={revision} onChanged={refreshFinance} />}
       {invitations.length > 0 && (
         <Card>
@@ -317,7 +322,7 @@ export function FamiliesPage({
                           {m.id === userId ? tr('（我）') : ''}
                         </strong>
                         <small>
-                          @{m.username} · {m.id === detail.owner_id ? tr('家庭负责人') : tr('家庭成员')}
+                          @{mask(m.username)} · {m.id === detail.owner_id ? tr('家庭负责人') : tr('家庭成员')}
                           {m.disabled ? tr(' · 账号已停用') : ''}
                         </small>
                       </span>
@@ -351,7 +356,7 @@ export function FamiliesPage({
                       <div className={s.row} key={i.id}>
                         <span>
                           {i.name}
-                          <small>@{i.username}</small>
+                          <small>@{mask(i.username)}</small>
                         </span>
                         <Button
                           variant="ghost"
@@ -498,7 +503,7 @@ export function FamiliesPage({
                           .filter(m => m.id !== userId)
                           .map(m => (
                             <option key={m.id} value={m.id} data-icon={participantAvatar(m.avatar)}>
-                              {tr('{0}（{1}）', [m.name, m.username])}
+                              {tr('{0}（{1}）', [m.name, mask(m.username)])}
                             </option>
                           ))}
                       </FormSelect>
