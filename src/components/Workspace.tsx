@@ -1200,6 +1200,7 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                     )}
                     {page === 'products' && (
                       <ProductPrices
+                        canWrite={canWrite}
                         key={book}
                         book={book}
                         month={month}

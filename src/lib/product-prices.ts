@@ -1,3 +1,4 @@
+import { productPack, type CatalogLabel, type Pack, type Unit } from './product-catalog';
 import { lineItemKind, settlementTotals, verifyItemTotal, type LineItem } from './line-items';
 
 export type ProductSummary = {
@@ -6,8 +7,12 @@ export type ProductSummary = {
   latest: string;
   total: number | null;
   missing: number;
+  sources?: string[];
 };
 export type Purchase = {
+  source: string;
+  merchant: string;
+  pack: Pack | null;
   id: string;
   date: string;
   payee: string;
@@ -52,18 +57,24 @@ export function discountShares(items: LineItem[], paid: number) {
   return shares;
 }
 
-export function purchases(orders: ProductOrder[], name: string): Purchase[] {
+export function purchases(orders: ProductOrder[], name: string, labels: CatalogLabel[] = []): Purchase[] {
+  const products = new Map(labels.filter(l => l.kind === 'product').map(l => [l.source, l]));
+  const shops = new Map(labels.filter(l => l.kind === 'merchant').map(l => [l.source, l.label]));
   return orders.flatMap(({ id, date, payee, platform, amount, line_items: items }) => {
     const shares = discountShares(items, amount);
     return items.flatMap((item, i) => {
-      if (lineItemKind(item) !== 'item' || item.name !== name) return [];
+      const correction = products.get(item.name);
+      if (lineItemKind(item) !== 'item' || (correction?.label ?? item.name) !== name) return [];
       const quantity = item.quantity ?? null,
         subtotal = item.amount ?? null;
       return [
         {
           id,
           date,
-          payee,
+          source: item.name,
+          pack: correction?.pack ?? productPack(item.name),
+          merchant: payee,
+          payee: shops.get(payee) ?? payee,
           platform,
           quantity,
           subtotal,
@@ -96,15 +107,19 @@ export function priceSummary(rows: Purchase[], key: 'price' | 'allocated') {
   return { lowest, latest, average: quantity ? sum / quantity : null };
 }
 
-// Only unambiguous single pack labels. Leave ambiguous sizes and bundles unconverted.
-export function packSize(name: string) {
-  const normalized = name.normalize('NFKC').toLowerCase();
-  if (/[×*]|\dx\d|\d\s*(?:包|袋|瓶|盒|罐|件|支|听|箱|装)|加量|赠/.test(normalized)) return null;
-  const matches = [...normalized.matchAll(/(\d+(?:\.\d+)?)\s*(kg|ml|g|l|千克|公斤|克|毫升|升)(?![a-z])/g)];
-  if (matches.length !== 1 || !Number(matches[0][1])) return null;
-  const [, size, unit] = matches[0];
-  const divisor = ['g', 'ml', '克', '毫升'].includes(unit) ? 1000 : 1;
-  return { size: Number(size) / divisor, unit: ['ml', 'l', '毫升', '升'].includes(unit) ? 'L' : 'kg' };
+export function perUnit(rows: Purchase[], unit: Unit) {
+  return rows.flatMap(row => {
+    if (row.pack?.unit !== unit) return [];
+    const { size } = row.pack;
+    return [
+      {
+        ...row,
+        quantity: row.quantity === null ? null : row.quantity * size,
+        price: row.price === null ? null : row.price / size,
+        allocated: row.allocated === null ? null : row.allocated / size,
+      },
+    ];
+  });
 }
 
 function median(values: number[]) {

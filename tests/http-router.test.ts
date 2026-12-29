@@ -53,7 +53,7 @@ user /books/:book/metadata PUT
 user /books/:book/move GET POST
 user /books/:book/organize GET POST
 user /books/:book/photos POST DELETE
-user /books/:book/products GET
+user /books/:book/products GET PUT
 user /books/:book/receipts GET
 user /books/:book/reconciliation GET POST
 user /books/:book/recurring GET

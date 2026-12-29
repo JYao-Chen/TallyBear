@@ -15,3 +15,8 @@ button.row:hover {color:var(--accent);background:var(--surface-sunk);}
 .products p {font-size:var(--text-sm);line-height:1.6;}
 @media(max-width:510px){.stats{grid-template-columns:1fr;gap:10px;}.stats>div{display:flex;justify-content:space-between;align-items:baseline;}.stats>div>span:last-child{font-size:18px;}}
 .increase {color:var(--expense);font-weight:600;}
+.editor {display:grid;grid-template-columns:minmax(0,1fr);gap:14px;overflow-wrap:anywhere;}
+.pack {display:grid;grid-template-columns:minmax(0,1fr) 116px;gap:10px;}
+.row>span:nth-child(2),.stats>* {min-width:0;max-width:55%;overflow-wrap:anywhere;}
+.stats>* {max-width:100%;}
+.row>span:nth-child(2) span {white-space:normal;overflow-wrap:anywhere;}

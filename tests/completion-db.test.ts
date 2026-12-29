@@ -288,3 +288,54 @@ test(
     assert.equal(day.totals.expense, 2000);
   },
 );
+
+test(
+  'catalog labels never change a receipt, another reader or a basket quantity',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { api, db, book, other, wallet } = await fixture();
+    const url = 'books/' + book + '/products';
+    const query = url + '?from=2026-01-01&to=2026-04-30';
+    const entries = ['01', '02', '03'].map((m, n) => ({
+      id: randomUUID(),
+      accountId: wallet,
+      payee: 'Brand #1',
+      category: '餐饮',
+      kind: 'expense',
+      date: '2026-' + m + '-20',
+      amount: 500 + 100 * n,
+      lineItems: [
+        { name: n ? 'Milk' : 'Milk 1L', quantity: 1, amount: 200 + 100 * n },
+        { name: 'Tea 250ml*4', quantity: 2, amount: 300 },
+      ],
+    }));
+    await api('POST', 'books/' + book + '/transactions', { entries });
+    assert.equal((await api('GET', query)).rows.length, 3);
+    assert.equal((await api('GET', query + '&view=index')).basket, null);
+    const changes = [
+      { kind: 'product', source: 'Milk', label: 'Milk 1L', pack: { size: 1, unit: 'L' } },
+      { kind: 'merchant', source: 'Brand #1', label: 'Brand', pack: null },
+    ];
+    await api('PUT', url, { changes }, 403, other);
+    await api('PUT', url, { changes: [{ ...changes[0], pack: { size: 0, unit: 'L' } }] }, 400);
+    await api('PUT', url, { changes });
+    const summary = await api('GET', query);
+    assert.equal(summary.rows.length, 2);
+    assert.equal(summary.rows.find((x: { name: string }) => x.name === 'Milk 1L').total, 900);
+    const labels = await api('GET', query + '&view=labels');
+    assert.equal(labels.rows.filter((x: { pack: unknown }) => x.pack).length, 1);
+    const details = await api('GET', query + '&name=Milk%201L');
+    assert.equal(details.rows.length, 3);
+    assert.equal(details.rows[0].payee, 'Brand');
+    assert.equal(details.rows[0].source, 'Milk');
+    assert.equal((await api('GET', query + '&view=index')).basket.index, 140);
+    await db.query("INSERT INTO members VALUES($1,$2,'editor')", [book, other.id]);
+    assert.equal((await api('GET', query, undefined, 200, other)).rows.length, 3);
+    await api('PUT', url, { changes: changes.map(x => ({ ...x, label: x.source, pack: null })) });
+    assert.equal((await api('GET', query)).rows.length, 3);
+    assert.equal(
+      (await db.query('SELECT payee FROM transactions WHERE id=$1', [entries[1].id])).rows[0].payee,
+      'Brand #1',
+    );
+  },
+);

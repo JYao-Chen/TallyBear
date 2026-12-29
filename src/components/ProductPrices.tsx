@@ -1,5 +1,8 @@
 'use client';
-import { useEffect, useState } from 'react';
+import { useResource } from '@/hooks/useResource';
+import { ProductCatalog } from './ProductCatalog';
+import type { Unit } from '@/lib/product-catalog';
+import { useState } from 'react';
 import { ChevronRight, ArrowLeft } from 'lucide-react';
 import { Button, Card, Input, Money, Segmented, Stat, EmptyState } from '@/ui';
 import { useI18n } from './LanguageProvider';
@@ -10,46 +13,20 @@ import { monthRange } from '@/lib/ledger-types';
 import { shiftMonth } from '@/lib/period-insights';
 import {
   purchaseRhythm,
-  packSize,
+  perUnit,
   priceSummary,
   type ProductSummary,
   type Purchase,
 } from '@/lib/product-prices';
 import s from './ProductPrices.module.css';
 
-function useProducts<T>(book: string, query: string, revision: number) {
-  const [data, setData] = useState<{ key: string; rows?: T[]; error?: string }>();
-  const key = [book, query, revision].join('|');
-  const [retry, reload] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    fetch('/api/books/' + book + '/products?' + query, { signal: controller.signal })
-      .then(async r => {
-        const result = await r.json();
-        if (!r.ok) throw Error(result.error);
-        if (!controller.signal.aborted) setData({ key, rows: result.rows });
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) setData({ key, error: '读取失败，点击重试' });
-      });
-    return () => controller.abort();
-  }, [book, query, key, retry]);
-  return {
-    rows: data?.key === key ? data.rows : undefined,
-    error: data?.key === key ? data.error : undefined,
-    retry: () => {
-      setData(undefined);
-      reload(n => n + 1);
-    },
-  };
-}
 function Price({ value }: { value: number | null }) {
   return value === null ? <>—</> : <Money value={Math.round(value)} />;
 }
 
-function PriceHistory({
+export function PriceHistory({
   name,
-  rows,
+  rows: raw,
   from,
   to,
   onOpen,
@@ -62,13 +39,29 @@ function PriceHistory({
 }) {
   const { t, currency } = useI18n();
   const [basis, setBasis] = useState<'price' | 'allocated'>('price');
+  const units = [...new Set(raw.flatMap(r => (r.pack ? [r.pack.unit] : [])))];
+  const [preference, setPreference] = useState<Unit | 'original'>();
+  const unit =
+    preference ??
+    (units.length === 1 && new Set(raw.map(x => x.source)).size > 1 && raw.every(r => r.pack)
+      ? units[0]
+      : 'original');
+  const rows = unit === 'original' ? raw : perUnit(raw, unit);
   const summary = priceSummary(rows, basis);
-  const pack = packSize(name);
+  const missing = raw.filter(r => r.subtotal === null).length;
+  const total = raw.reduce((sum, r) => sum + (r.subtotal ?? 0), 0);
+  const originalSize =
+    unit === 'original' &&
+    raw[0]?.pack &&
+    raw.every(x => x.pack?.size === raw[0].pack?.size && x.pack?.unit === raw[0].pack?.unit)
+      ? raw[0].pack
+      : null;
+  const measure = (u: Unit) => (u === 'piece' ? t('件') : u);
   const rhythm = purchaseRhythm(rows, basis);
   const groups = new Map<string, Purchase[]>(),
     daily = new Map<string, Purchase[]>();
   for (const row of rows) {
-    const label = [row.platform, row.payee].filter(Boolean).join(' · ') || t('未识别交易对方');
+    const label = row.payee || row.platform || t('未识别交易对方');
     if (!groups.has(label)) groups.set(label, []);
     groups.get(label)!.push(row);
     if (!daily.has(row.date)) daily.set(row.date, []);
@@ -84,16 +77,35 @@ function PriceHistory({
   return (
     <>
       <Card>
-        <Segmented
-          label={t('价格口径')}
-          value={basis}
-          onChange={setBasis}
-          options={[
-            { value: 'price', label: t('记录单价') },
-            { value: 'allocated', label: t('折后估算') },
-          ]}
-        />
+        <div className={s.tools}>
+          <Segmented
+            label={t('价格口径')}
+            value={basis}
+            onChange={setBasis}
+            options={[
+              { value: 'price', label: t('记录单价') },
+              { value: 'allocated', label: t('折后估算') },
+            ]}
+          />
+          {!!units.length && (
+            <Segmented
+              label={t('比较单位')}
+              value={unit}
+              onChange={setPreference}
+              options={[
+                { value: 'original', label: t('原包装') },
+                ...units.map(u => ({ value: u, label: t('每 {0}', [measure(u)]) })),
+              ]}
+            />
+          )}
+        </div>
+        {rows.length !== raw.length && (
+          <p>{t('另有 {0} 行规格不同或未知，未计入单位价格。', [raw.length - rows.length])}</p>
+        )}
         <div className={s.stats}>
+          <Stat label={t(missing ? '已知累计小计' : '累计商品支出')}>
+            <Price value={missing === raw.length ? null : total} />
+          </Stat>
           <Stat label={t('最近已知单价')}>
             <Price value={summary.latest} />
           </Stat>
@@ -123,9 +135,12 @@ function PriceHistory({
       <div className={s.columns}>
         {points.length > 1 && (
           <FinanceChart
-            key={basis}
+            key={basis + unit}
             levelSeries
-            valueLabel={t(basis === 'allocated' ? '折后估算' : '记录单价')}
+            valueLabel={
+              t(basis === 'allocated' ? '折后估算' : '记录单价') +
+              (unit === 'original' ? '' : ' / ' + measure(unit))
+            }
             chart={{
               id: 'product-price',
               title: t('每日加权均价'),
@@ -144,9 +159,10 @@ function PriceHistory({
                 <span>{merchant.label}</span>
                 <span>
                   <Price value={merchant.summary.average} />
-                  {pack && merchant.summary.average !== null && (
+                  {originalSize && merchant.summary.average !== null && (
                     <small>
-                      <Price value={merchant.summary.average / pack.size} /> / {pack.unit}
+                      <Price value={merchant.summary.average / originalSize.size} /> /{' '}
+                      {measure(originalSize.unit)}
                     </small>
                   )}
                 </span>
@@ -156,11 +172,18 @@ function PriceHistory({
         </Card>
       </div>
       <Card title={t('购买记录')}>
-        <PagedList items={rows}>
+        <PagedList items={raw}>
           {row => (
             <button type="button" className={s.row} onClick={() => onOpen(row.id)}>
               <span>
                 {row.payee || row.platform || name}
+                {row.source !== name && <small>{row.source}</small>}
+                {row.merchant !== row.payee && <small>{row.merchant}</small>}
+                {row.pack && (
+                  <small>
+                    {row.pack.size} {measure(row.pack.unit)}
+                  </small>
+                )}
                 <small>
                   {row.date} · {t('数量')} {row.quantity ?? '—'}
                 </small>
@@ -181,11 +204,13 @@ function PriceHistory({
 }
 export function ProductPrices({
   book,
+  canWrite,
   month,
   revision,
   onOpen,
 }: {
   book: string;
+  canWrite: boolean;
   month: string;
   revision: number;
   onOpen: (id: string) => void;
@@ -200,10 +225,18 @@ export function ProductPrices({
   const [sort, setSort] = useState<'count' | 'latest' | 'total'>('count');
   const query = new URLSearchParams(range);
   if (name) query.set('name', name);
-  const { rows, error, retry } = useProducts<Purchase | ProductSummary>(book, query.toString(), revision);
+  const [edits, refresh] = useState(0);
+  const refreshKey = revision + '/' + edits;
+  const { data, error, retry } = useResource<{ rows: (Purchase | ProductSummary)[] }>(
+    'books/' + book + '/products?' + query,
+    refreshKey,
+  );
+  const rows = data?.rows;
   const items = name
     ? []
-    : ((rows ?? []) as ProductSummary[]).filter(r => r.name.toLowerCase().includes(q.toLowerCase().trim()));
+    : ((rows ?? []) as ProductSummary[]).filter(r =>
+        [r.name, ...(r.sources || [])].some(x => x.toLowerCase().includes(q.toLowerCase().trim())),
+      );
   if (sort === 'latest') items.sort((a, b) => b.latest.localeCompare(a.latest));
   if (sort === 'total') items.sort((a, b) => (b.total ?? -1) - (a.total ?? -1));
   return (
@@ -221,8 +254,20 @@ export function ProductPrices({
           {range.from} – {range.to}
         </span>
       </div>
+      {!name && (
+        <ProductCatalog
+          edit={canWrite}
+          book={book}
+          query={query.toString()}
+          revision={refreshKey}
+          onSaved={() => refresh(n => n + 1)}
+          onOpen={select}
+        />
+      )}
       {error ? (
-        <Button onClick={retry}>{t(error)}</Button>
+        <p role="alert">
+          {t(error)} <Button onClick={retry}>{t('重试')}</Button>
+        </p>
       ) : !rows ? (
         <p role="status">{t('读取中…')}</p>
       ) : name ? (
