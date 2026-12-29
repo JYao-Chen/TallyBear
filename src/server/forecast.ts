@@ -1,3 +1,4 @@
+import { cycleStatus } from './planning';
 import { db } from './db';
 import { listAssets } from './accounts';
 import { listInstallments } from './installments';
@@ -15,5 +16,7 @@ export async function forecast(user: string) {
       [user],
     ),
   ]);
-  return makeForecast(recordingDate(), user, accounts, installments.plans, bills.rows);
+  const today = recordingDate();
+  const cycles = await cycleStatus(user, accounts, today);
+  return { ...makeForecast(today, user, accounts, installments.plans, bills.rows, cycles), cycles };
 }

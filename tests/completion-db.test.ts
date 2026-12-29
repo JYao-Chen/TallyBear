@@ -141,3 +141,114 @@ test(
     );
   },
 );
+
+test(
+  'budget rollover uses the complete period; private and family savings can only be changed by members',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { user, other, book, api, wallet, db } = await fixture();
+    const url = 'books/' + book + '/period-budgets';
+    const plan = {
+      id: randomUUID(),
+      version: 0,
+      name: 'Payday',
+      kind: 'payday',
+      start: '2028-01-01',
+      day: 31,
+      end: null,
+      amount: 10000,
+      category: '餐饮',
+      carry: true,
+    };
+    await api('PUT', url, plan);
+    await api('POST', 'books/' + book + '/transactions', {
+      entries: ['2028-02-02', '2028-02-29'].map(date => ({
+        id: randomUUID(),
+        kind: 'expense',
+        amount: 1234,
+        date,
+        accountId: wallet,
+        payee: 'Food',
+        category: '餐饮',
+      })),
+    });
+    const [row] = await api('GET', url + '?at=2028-03-03');
+    assert.equal(row.periods[1].carry, 8766);
+    assert.equal(row.periods[1].remaining, 17532);
+    await api('PUT', url, { ...plan, version: 1, carry: false });
+    await api('DELETE', url, { id: plan.id, version: 1 }, 409);
+    assert.equal((await api('GET', url + '?at=2028-03-03'))[0].periods[0].carry, 0);
+    const family = (await api('POST', 'families', { name: 'Savings' })).id;
+    const goal = {
+      op: 'save',
+      title: 'trip',
+      id: randomUUID(),
+      target: 300000,
+      due: '2030-01-31',
+      version: 0,
+      familyId: family,
+    };
+    await api('POST', 'saving-targets', goal);
+    await api('POST', 'saving-targets', { ...goal, id: randomUUID() }, 403, other);
+    const progress = { op: 'progress', id: goal.id, amount: 50000, version: 1 };
+    await api('POST', 'saving-targets', progress);
+    await api('POST', 'saving-targets', progress, 409);
+    assert.deepEqual(await api('GET', 'saving-targets?family=' + family, undefined, 200, other), []);
+    await db.query('INSERT INTO family_members(family_id,user_id) VALUES($1,$2)', [family, other.id]);
+    await api('POST', 'saving-targets', { ...progress, version: 2 }, 200, other);
+    const [shared] = await api('GET', 'saving-targets?family=' + family);
+    assert.equal(shared.total, 100000);
+    assert.equal(shared.mine, 50000);
+    assert.equal(shared.members.length, 2);
+    await api(
+      'POST',
+      'saving-targets',
+      { op: 'archive', id: goal.id, version: 3, archived: true },
+      403,
+      other,
+    );
+    await db.query('DELETE FROM family_members WHERE family_id=$1 AND user_id=$2', [family, other.id]);
+    await api('POST', 'saving-targets', { ...progress, version: 3 }, 404, other);
+    assert.equal(
+      (await db.query('SELECT count(*)::int n FROM transactions WHERE created_by=$1', [user.id])).rows[0].n,
+      2,
+    );
+  },
+);
+test(
+  'credit cycle charges repay once and respect account ownership',
+  { skip: !process.env.COMPLETION_TEST_DATABASE_URL },
+  async () => {
+    const { user, other, book, api, wallet, db } = await fixture();
+    const card = (await api('POST', 'assets', { name: 'Card', type: 'credit' })).id;
+    const v = { accountId: card, statementDay: 15, paymentDay: 1, version: 0 };
+    await api('PUT', 'assets/credit-cycles', v, 403, other);
+    await api('PUT', 'assets/credit-cycles', v);
+    const post = (kind: string, amount: number, date: string) => ({
+      id: randomUUID(),
+      kind,
+      amount,
+      date,
+      category: '其他',
+      accountId: kind === 'transfer' ? wallet : card,
+      targetId: kind === 'transfer' ? card : null,
+    });
+    await api('POST', 'books/' + book + '/transactions', {
+      entries: [
+        post('expense', 10000, '2026-02-11'),
+        post('expense', 6000, '2026-02-18'),
+        post('transfer', 7000, '2026-02-21'),
+      ],
+    });
+    const { cycleStatus } = await import('../src/server/planning');
+    const [cycle] = await cycleStatus(user.id, undefined, '2026-02-22');
+    assert.equal(cycle.billed, 3000);
+    assert.equal(cycle.unbilled, 6000);
+    assert.equal(cycle.due, '2026-03-01');
+    assert.deepEqual(await cycleStatus(other.id, undefined, '2026-02-22'), []);
+    assert.equal(
+      (await db.query('SELECT count(*)::int n FROM credit_cycles WHERE account_id=$1', [card])).rows[0].n,
+      1,
+    );
+  },
+);

@@ -1,4 +1,5 @@
 'use client';
+import { PaymentCalendar } from '@/features/planning/PaymentCalendar';
 import { FormSelect } from './FormSelect';
 import { Button, Card, Field, Input, Sheet, Money, ListRow, ConfirmDialog, EmptyState } from '@/ui';
 import styles from './SchedulesPanel.module.css';
@@ -101,6 +102,7 @@ export function SchedulesPanel({
         )}
       </div>
 
+      <PaymentCalendar revision={items} />
       {canWrite && (
         <div className={styles.detect}>
           <Button disabled={busy || checking} onClick={check}>

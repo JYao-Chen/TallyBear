@@ -22,6 +22,9 @@ user /activities/entry GET
 user /assistant-actions GET
 user /assistant-actions/:id/undo POST
 user /assets GET POST PATCH
+user /assets/credit-cycles GET PUT
+user /saving-targets GET POST
+user /books/:book/period-budgets GET PUT DELETE
 user /assets/forecast GET
 user /assets/funds GET
 user /assets/funds/entry GET DELETE

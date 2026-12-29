@@ -72,3 +72,34 @@ test('old repeating bills skip past unconfirmed cycles and retain original caden
   assert.equal(f.events[0].date, '2028-02-01');
   assert.equal(simulateForecast(f, 7, 0, 0).outgoing, 1800);
 });
+test('ordinary credit is charged only on its due date, and income scenarios preserve the source forecast', () => {
+  const cycle = {
+    accountId: 'credit',
+    name: 'Card',
+    version: 1,
+    statementDay: 5,
+    paymentDay: 10,
+    from: '2026-11-06',
+    statement: '2026-12-05',
+    next: '2027-01-05',
+    due: '2026-12-10',
+    nextDue: '2027-01-10',
+    billed: 500,
+    unbilled: 300,
+    outstanding: 800,
+    planned: 0,
+    closing: -500,
+  };
+  const f = makeForecast(
+    '2026-12-06',
+    'me',
+    [cash, { ...cash, id: 'credit', type: 'credit', balance: -800 }],
+    [],
+    [{ ...bill, next_date: '2026-12-08', value: { ...bill.value, kind: 'income', amount: 5000 } }],
+    [cycle],
+  );
+  assert.equal(f.creditReserve, 0);
+  assert.equal(simulateForecast(f, 7, 0, 0, 50).available, 7000);
+  assert.equal(simulateForecast(f, 7, 0, 0).available, 9500);
+  assert.equal(simulateForecast(f, 40, 0, 0).outgoing, 800);
+});

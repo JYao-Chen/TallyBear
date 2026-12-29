@@ -1,3 +1,4 @@
+import { changeCycle, cycleStatus, listGoals, changeGoal } from '@/server/planning';
 import { forecast } from '@/server/forecast';
 import { walletEntryDelete } from '@/server/wallet-entry-delete';
 import { mergeAccounts } from '@/server/merge-accounts';
@@ -6,6 +7,22 @@ import { listAssets, createAccount, accountHistory, changeAccount, accountReport
 import { type Route, methods, uuid } from '../handler';
 
 export const routes: Route[] = [
+  ...methods(['GET', 'PUT'], {
+    pattern: '/assets/credit-cycles',
+    auth: 'user',
+    handler: async ({ req, user, body }) =>
+      NextResponse.json(req.method === 'GET' ? await cycleStatus(user.id) : await changeCycle(user.id, body)),
+  }),
+  ...methods(['GET', 'POST'], {
+    pattern: '/saving-targets',
+    auth: 'user',
+    handler: async ({ req, user, body, query }) =>
+      NextResponse.json(
+        req.method === 'GET'
+          ? await listGoals(user.id, query.get('family'))
+          : await changeGoal(user.id, body),
+      ),
+  }),
   {
     method: 'GET',
     pattern: '/assets/forecast',

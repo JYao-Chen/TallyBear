@@ -14,6 +14,8 @@ import { ReportPeriodPicker } from './ReportPeriodPicker';
 import { WalletFundsPanel } from './WalletFundsPanel';
 import { TransactionList } from './TransactionList';
 
+import { CreditSchedule } from '@/features/planning/CreditSchedule';
+import { SavingGoals } from '@/features/planning/SavingGoals';
 import { CashForecast } from './CashForecast';
 import { accountTypes, accountLabel, type WalletOwnership, type AccountType } from '@/lib/accounts';
 import { AccountStatistics } from './AccountStatistics';
@@ -256,7 +258,6 @@ export function AccountsPanel({
                           meta={[
                             a.suffix && tr('尾号 {0}', [a.suffix]),
                             a.archived && tr('已归档 · 历史流水保留'),
-                            a.type === 'credit' && tr('账单日未记录'),
                           ]
                             .filter(Boolean)
                             .join(' · ')}
@@ -288,6 +289,11 @@ export function AccountsPanel({
                 </Button>
               )}
             </Card>
+            <SavingGoals
+              key={scope}
+              revision={allAccounts}
+              family={scope === 'personal' ? undefined : scope}
+            />
           </>
         )}
       </AccountStatistics>
@@ -599,6 +605,12 @@ export function AccountsPanel({
                   <small>{tr('当前余额')}</small>
                   <strong>{yuan(selected.balance)}</strong>
                 </div>
+                {selected.type === 'credit' && selected.owner_id && !selected.archived && (
+                  <CreditSchedule
+                    account={selected.id}
+                    onChange={() => void reload().catch(e => setError(e.message))}
+                  />
+                )}
                 <ListRow title={tr('期初余额')} end={yuan(selected.opening)} />
                 <ListRow title={tr('账户状态')} end={selected.archived ? tr('已归档') : tr('使用中')} />
                 {canWrite && (

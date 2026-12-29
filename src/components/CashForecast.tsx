@@ -1,5 +1,6 @@
 'use client';
-import { useState, useEffect } from 'react';
+import { useResource } from '@/hooks/useResource';
+import { useState } from 'react';
 import { ResponsiveContainer, LineChart, Line, Tooltip, XAxis, YAxis, ReferenceLine } from 'recharts';
 import { ChevronDown } from 'lucide-react';
 import { Button, Card, Input, Money, Segmented, Stat } from '@/ui';
@@ -22,27 +23,11 @@ export function CashForecast({ revision }: { revision: unknown }) {
   const { t } = useI18n();
   const [days, setDays] = useState('30'),
     [open, show] = useState(false);
+  const [cut, setCut] = useState(0);
   const [reserve, setReserve] = useState(''),
     [extra, setExtra] = useState('');
-  const [data, setData] = useState<Forecast | null>(null),
-    [failed, fail] = useState(false),
-    [retry, reload] = useState(0);
-  useEffect(() => {
-    const controller = new AbortController();
-    setData(null);
-    fail(false);
-    fetch('/api/assets/forecast', { signal: controller.signal })
-      .then(async response => {
-        if (!response.ok) throw Error();
-        const value = await response.json();
-        if (!controller.signal.aborted) setData(value);
-      })
-      .catch(() => {
-        if (!controller.signal.aborted) fail(true);
-      });
-    return () => controller.abort();
-  }, [revision, retry]);
-  if (failed) return <Button onClick={() => reload(n => n + 1)}>{t('资金预测暂不可用，重试')}</Button>;
+  const { data, error, retry } = useResource<Forecast>('assets/forecast', revision);
+  if (error) return <Button onClick={retry}>{t('资金预测暂不可用，重试')}</Button>;
   if (!data)
     return (
       <div className={s.wait} aria-busy="true">
@@ -52,7 +37,9 @@ export function CashForecast({ revision }: { revision: unknown }) {
   const savings = cents(reserve),
     purchase = cents(extra);
   const result =
-    savings === null || purchase === null ? null : simulateForecast(data, Number(days), savings, purchase);
+    savings === null || purchase === null
+      ? null
+      : simulateForecast(data, Number(days), savings, purchase, cut);
   return (
     <Card className={s.card}>
       <button type="button" aria-expanded={open} className={s.toggle} onClick={() => show(!open)}>
@@ -93,6 +80,17 @@ export function CashForecast({ revision }: { revision: unknown }) {
               />
             </label>
           </div>
+          <label className={s.incomeCut}>
+            {t('模拟周期收入减少 {0}%', [cut])}
+            <input
+              type="range"
+              min="0"
+              max="100"
+              step="5"
+              value={cut}
+              onChange={e => setCut(Number(e.target.value))}
+            />
+          </label>
           {!result ? (
             <p role="alert">{t('请输入最多两位小数的非负金额')}</p>
           ) : (
@@ -106,6 +104,9 @@ export function CashForecast({ revision }: { revision: unknown }) {
                 </Stat>
                 <Stat label={t('逾期分期本金')}>
                   <Money value={data.overdue} />
+                </Stat>
+                <Stat label={t('预计收入')}>
+                  <Money value={result.income} />
                 </Stat>
                 <Stat label={t('计划支出与本金')}>
                   <Money value={result.outgoing} />
@@ -141,7 +142,7 @@ export function CashForecast({ revision }: { revision: unknown }) {
                 <summary>{t('计算依据')}</summary>
                 <p>
                   {t(
-                    '只统计本人的在用银行、现金和支付钱包，预留信用账户非分期欠款和逾期本金。计入未来周期收支与应还本金，不含分期费用、未确认的历史周期账单及其他日常开销。',
+                    '本人在用银行、现金和支付钱包扣除预留金和逾期本金。已设账单日的信用账户按还款日期计入，其他信用欠款提前预留。计入周期收支与分期本金，不含分期费用、历史待核对账单及其他日常开销。',
                   )}
                 </p>
               </details>
@@ -151,7 +152,11 @@ export function CashForecast({ revision }: { revision: unknown }) {
                     <time>{event.date}</time>
                     <span>
                       {event.name}
-                      {event.kind === 'installment' ? ' · ' + t('本金') : ''}
+                      {event.kind === 'installment'
+                        ? ' · ' + t('本金')
+                        : event.kind === 'credit'
+                          ? ' · ' + t('信用账户还款')
+                          : ''}
                     </span>
                     <Money value={event.amount} tone="signed" />
                   </div>

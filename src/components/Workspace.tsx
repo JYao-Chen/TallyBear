@@ -112,6 +112,7 @@ import { CategoryRules } from './CategoryRules';
 import { CategoryPanel, type Category } from './CategoryPanel';
 import { TemplatesPanel, type Template } from './TemplatesPanel';
 import { AccountsPanel, type Account } from './AccountsPanel';
+import { PeriodPlans } from '@/features/planning/PeriodPlans';
 import { BudgetPanel } from './BudgetPanel';
 import planStyles from './WorkspacePlans.module.css';
 import entryStyles from './WorkspaceEntry.module.css';
@@ -2185,6 +2186,16 @@ export default function Workspace({ children }: { children?: ReactNode }) {
                           await refresh();
                           setNotice('预算已删除，消费记录保留');
                         }}
+                      />
+                    )}
+                    {page === 'budget' && (
+                      <PeriodPlans
+                        key={book + month}
+                        book={book}
+                        month={month}
+                        categories={categoryItems.filter(c => !c.archived).map(c => c.name)}
+                        revision={revision}
+                        canWrite={canWrite}
                       />
                     )}
                     {page === 'chat' && chat}

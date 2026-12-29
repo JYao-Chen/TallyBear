@@ -1,3 +1,4 @@
+import type { CreditStatus } from './planning';
 import { advancePeriod, type PeriodUnit } from './period';
 import type { InstallmentDue } from './installments';
 export type ForecastWallet = {
@@ -25,7 +26,7 @@ export type ForecastEvent = {
   date: string;
   name: string;
   amount: number;
-  kind: 'bill' | 'income' | 'installment';
+  kind: 'bill' | 'income' | 'installment' | 'credit';
 };
 export type Forecast = {
   today: string;
@@ -46,6 +47,7 @@ export function makeForecast(
   wallets: ForecastWallet[],
   plans: ForecastPlan[],
   schedules: ForecastSchedule[],
+  cycles: CreditStatus[] = [],
 ): Forecast {
   const own = wallets.filter(w => w.owner_id === user && !w.archived);
   const liquid = own.filter(w => ['bank', 'wechat', 'alipay', 'cash'].includes(w.type));
@@ -59,7 +61,17 @@ export function makeForecast(
     const debts = plans.filter(plan => plan.account_id === account.id);
     // Installment principal is already in the credit balance. Reserve only
     // the non-installment debt now, and apply each outstanding principal once.
-    creditReserve += Math.max(0, -account.balance - debts.reduce((n, p) => n + p.remaining, 0));
+    const cycle = cycles.find(row => row.accountId === account.id);
+    if (cycle) {
+      for (const [date, amount] of [
+        [cycle.due, cycle.billed],
+        [cycle.nextDue, cycle.unbilled],
+      ] as const) {
+        if (!amount) continue;
+        if (date < today) creditReserve += amount;
+        else if (date <= last) events.push({ date, name: cycle.name, kind: 'credit', amount: -amount });
+      }
+    } else creditReserve += Math.max(0, -account.balance - debts.reduce((n, p) => n + p.remaining, 0));
     for (const plan of debts) {
       for (const due of plan.dues) {
         if (!due.remaining || due.date > last) continue;
@@ -98,12 +110,20 @@ export function makeForecast(
   }
   return { today, cash, creditReserve, overdue, events: events.sort((a, b) => a.date.localeCompare(b.date)) };
 }
-export function simulateForecast(data: Forecast, days: number, reserve: number, extra: number) {
+export function simulateForecast(
+  data: Forecast,
+  days: number,
+  reserve: number,
+  extra: number,
+  incomeCut = 0,
+) {
   const { today, events } = data;
   let available = data.cash - data.creditReserve - data.overdue - reserve - extra;
   const start = available;
   const end = days === 1 ? today : advancePeriod(today, 'day', days - 1);
-  const upcoming = events.filter(e => e.date <= end);
+  const upcoming = events
+    .filter(e => e.date <= end)
+    .map(e => (e.kind === 'income' ? { ...e, amount: Math.round((e.amount * (100 - incomeCut)) / 100) } : e));
   const points = [];
   const changes = new Map<string, number>();
   for (const e of upcoming) changes.set(e.date, (changes.get(e.date) || 0) + e.amount);
@@ -111,11 +131,13 @@ export function simulateForecast(data: Forecast, days: number, reserve: number, 
     available += changes.get(date) ?? 0;
     points.push({ date, value: available });
   }
+  const income = upcoming.reduce((n, e) => n + Math.max(0, e.amount), 0);
   const outgoing = upcoming.reduce((n, e) => n + Math.max(0, -e.amount), 0);
   return {
     start,
     available,
     outgoing,
+    income,
     upcoming,
     points,
     end,

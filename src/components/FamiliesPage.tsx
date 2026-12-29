@@ -15,6 +15,7 @@ import {
 } from '@/ui';
 import s from './FamiliesPage.module.css';
 import { HomeFamilyInbox } from './HomeFamilyInbox';
+import { SavingGoals } from '@/features/planning/SavingGoals';
 import { FamilyFinance, FamilyOverview } from './FamilyFinance';
 import { PagedList } from './PagedList';
 
@@ -167,6 +168,7 @@ export function FamiliesPage({
         </p>
       )}
       {detail && <FamilyOverview key={detail.id} family={detail.id} revision={revision} />}
+      {detail && <SavingGoals key={'goals-' + detail.id} family={detail.id} revision={revision} />}
       {!loading && <HomeFamilyInbox compact={false} revision={revision} onChanged={refreshFinance} />}
       {invitations.length > 0 && (
         <Card>

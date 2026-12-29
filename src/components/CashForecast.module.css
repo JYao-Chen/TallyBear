@@ -13,3 +13,5 @@
 .chart {height:165px;min-width:0;}
 .event {display:flex;align-items:center;column-gap:12px;flex-wrap:wrap;}
 .event>span:first-of-type {flex:1;min-width:60px;overflow-wrap:anywhere;}
+.incomeCut {display:grid; gap:6px; font-size:var(--text-md);}
+.incomeCut input[type=range]{width:100%;height:32px;accent-color:var(--accent);}
